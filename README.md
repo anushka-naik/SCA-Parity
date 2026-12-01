@@ -4,7 +4,7 @@
 
 Parity helps patients keep the therapist they need without paying out of pocket. It proves when an insurer's network can't deliver timely mental health care, turns that proof into a request the insurer has to answer, and follows the case until claims are paid.
 
-<p align="center"><img src="docs/screenshot.png" alt="Parity benefits check: $112 per session out of network today versus a $30 copay with in-network pricing, saving $2,746 over 24 sessions" width="860"></p>
+<p align="center"><a href="docs/parity-demo.mp4"><img src="docs/parity-demo.jpg" alt="Parity demo video: the savings view showing $112 per session out of network versus a $30 copay, saving $2,746 over 24 sessions" width="860"></a><br><a href="docs/parity-demo.mp4"><b>▶ Watch the 20-second demo</b></a></p>
 
 ## The problem
 
