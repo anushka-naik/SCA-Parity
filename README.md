@@ -45,19 +45,7 @@ A third option often exists. In several states, an insurer that can't offer an a
 
 **Rates.** Medicare CY2026 national amounts from the [CMS Physician Fee Schedule](https://www.cms.gov/medicare/physician-fee-schedule/search): $167.00 for 90837 and $113.90 for 90834, with master's-level therapists paid 75% of that. The only commercial benchmarks are the published 90837 national averages for Cigna ($180.84) and UnitedHealthcare ($138.60), from [PayerPrice](https://jotpsych.com/blog/what-your-90837-actually-pays), August 2026.
 
-## Status
-
-| | Live | Simulated in the demo |
-| --- | --- | --- |
-| State rules, deadlines, Medicare rates | ✓ | |
-| NPI verification (CMS NPPES registry) | ✓ | |
-| Eligibility check (X12 270/271 via Stedi) | With an API key | Sandbox benefits |
-| Payer directory (FHIR) | With a directory URL | Fictional listings |
-| Outreach to listed therapists | | ✓ |
-| Insurer responses | | Chosen on screen |
 
 Built with TypeScript, React and Node. The process logic and case lifecycle are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
-
-<sub>A prototype, not legal advice. State rules need legal review before use, and no real patient data should be entered until it runs on HIPAA-compliant infrastructure.</sub>
