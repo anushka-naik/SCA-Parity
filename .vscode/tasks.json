@@ -1,0 +1,7 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Parity: dev", "type": "npm", "script": "dev", "isBackground": true, "problemMatcher": [] },
+    { "label": "Parity: test", "type": "npm", "script": "test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] }
+  ]
+}

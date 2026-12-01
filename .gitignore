@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/*.json
+data/*.tmp
+.env
+.env.local
+*.log
+.DS_Store
+coverage/
+data/.parity-secret
