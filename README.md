@@ -2,28 +2,28 @@
 
 **Out-of-network therapy at in-network prices.**
 
-Parity helps patients keep the therapist they need without paying out of pocket. It proves when an insurer's network can't deliver timely mental health care, turns that proof into a request the insurer has to answer, and follows the case until claims are paid.
+Parity helps patients keep the therapist they need without paying out of pocket. It proves when an insurer's network can't deliver timely mental health care, turns that proof into a request the insurer must answer, and tracks the case until claims are paid.
 
-<p align="center"><a href="docs/parity-demo.mp4"><img src="docs/parity-demo.jpg" alt="Parity demo video: the savings view showing $112 per session out of network versus a $30 copay, saving $2,746 over 24 sessions" width="860"></a><br><a href="docs/parity-demo.mp4"><b>▶ Watch the 20-second demo</b></a></p>
+**[▶ Watch the 20-second demo](docs/parity-demo.mp4)**
 
 ## The problem
 
-Insurer directories are full of therapists who are unreachable, not taking patients, or not actually in network. Patients who need specialized or ongoing care are left choosing between a long wait and paying full price.
+Insurer directories are full of therapists who are unreachable, not taking patients, or not actually in network. Patients who need specialized or ongoing care are left choosing between a long wait and full price.
 
-There is often a third option. In several states, an insurer that can't offer an appointment within a set time must cover an out-of-network provider at in-network cost. Any insurer can also sign a **Single Case Agreement (SCA)** with one therapist for one patient. Both are easy to miss: the proof takes hours of calls, the rules differ by state, and insurers don't volunteer them.
+A third option often exists. In several states, an insurer that can't offer an appointment within a set time must cover an out-of-network provider at in-network cost. Any insurer can also sign a **Single Case Agreement (SCA)** with one therapist for one patient. Both routes are easy to miss: the proof takes hours of calls, the rules differ by state, and insurers don't volunteer them.
 
-## How it works
+## The approach
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/process-dark.svg">
-  <img src="docs/process-light.svg" alt="Parity process: build the case (coverage, clinical need, network test, legal route, request), then resolve it (rate agreement, verifying offered alternatives, or pushing back until the insurer decides again)">
-</picture>
+<p align="center"><img src="docs/process.svg" alt="Parity process in five stages: assess coverage and need, prove the network falls short, file a cited request, resolve the insurer's response, and reach an outcome of in-network pricing or a timely in-network switch" width="100%"></p>
+<p align="center"><sub><i>Figure 1.</i> The Parity case process. Dashed lines mark the artifact each stage produces.</sub></p>
 
-**Build the case.** Parity checks the patient's benefits and prices the gap. It then contacts every in-network listing that fits the patient's needs. If none can see them in time, it picks the strongest legal route for their state and plan, and files a request backed by a timestamped contact log.
+1. **Assess.** Check benefits and project what the patient pays out of network versus at in-network cost.
+2. **Prove.** Contact every in-network listing that fits the patient's needs and log each result with a timestamp. If one can see them in time, the patient switches and the case ends.
+3. **File.** Apply the patient's state law and plan type, and file a request backed by the contact log.
+4. **Resolve.** Each insurer response has a next step: agree a rate, verify any therapists the insurer offers, or escalate a denial or missed deadline until the insurer decides again.
+5. **Outcome.** The patient sees a timely in-network therapist, or keeps their own at in-network cost.
 
-**Resolve the case.** Every insurer response has a next step. An approval leads to a rate agreement. If the insurer offers alternative therapists, Parity checks each one before anyone switches. A denial or missed deadline leads to sending the case back, an appeal, or a complaint to the state regulator, until the insurer decides again.
-
-## Principles
+## Design principles
 
 - **Evidence, not assertion.** Every contact attempt is timestamped, and the directory snapshot is dated.
 - **Every rule is cited.** Each state rule links to the regulation it comes from.

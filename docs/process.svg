@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1210" height="470" viewBox="0 0 1210 470" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#6e7781"/></marker>
+<style>.t{font-size:14px;font-weight:600;fill:#1f2328;text-anchor:middle}.t.sm{font-size:12.5px}.s{font-size:11.5px;fill:#59636e;text-anchor:middle}.a{font-size:11.5px;font-style:italic;fill:#59636e;text-anchor:middle}.l{font-size:11.5px;font-style:italic;fill:#59636e}.e{fill:none;stroke:#6e7781;stroke-width:1.3}.d{fill:none;stroke:#8c959f;stroke-width:1;stroke-dasharray:3 3}.h{font-size:11px;font-weight:700;letter-spacing:.14em;fill:#8c959f;text-anchor:middle}.n{font-size:11px;font-weight:700;fill:#0969da;text-anchor:middle}</style></defs>
+<rect width="1210" height="470" fill="#ffffff"/>
+<rect x="20" y="20" width="200" height="430" rx="10" fill="#f6f8fa"/><text x="120" y="52" class="h"><tspan class="n">01</tspan>  ASSESS</text>
+<rect x="240" y="20" width="200" height="430" rx="10" fill="#f6f8fa"/><text x="340" y="52" class="h"><tspan class="n">02</tspan>  PROVE</text>
+<rect x="460" y="20" width="200" height="430" rx="10" fill="#f6f8fa"/><text x="560" y="52" class="h"><tspan class="n">03</tspan>  FILE</text>
+<rect x="680" y="20" width="330" height="430" rx="10" fill="#f6f8fa"/><text x="845" y="52" class="h"><tspan class="n">04</tspan>  RESOLVE</text>
+<rect x="1030" y="20" width="160" height="430" rx="10" fill="#f6f8fa"/><text x="1110" y="52" class="h"><tspan class="n">05</tspan>  OUTCOME</text>
+
+<text x="120" y="136" class="a">cost projection</text><path d="M120 146V194" class="d"/>
+<text x="340" y="136" class="a">timestamped contact log</text><path d="M340 146V194" class="d"/>
+<text x="560" y="136" class="a">cited request packet</text><path d="M560 146V194" class="d"/>
+
+<rect x="42" y="194" width="156" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="120" y="219" class="t">Coverage &amp; need</text><text x="120" y="237" class="s">benefits, cost gap, NPI</text>
+<rect x="262" y="194" width="156" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="340" y="219" class="t">Network test</text><text x="340" y="237" class="s">contact every listing</text>
+<rect x="482" y="194" width="156" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="560" y="219" class="t">Request</text><text x="560" y="237" class="s">state law + evidence</text>
+<path d="M198 222H262" class="e" marker-end="url(#a)"/>
+<path d="M418 222H482" class="e" marker-end="url(#a)"/><text x="450" y="214" class="l" text-anchor="middle">falls short</text>
+<path d="M638 222H688" class="e" marker-end="url(#a)"/>
+
+<path d="M742 182L796 222L742 262L688 222Z" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="742" y="220" class="t sm">Insurer</text><text x="742" y="236" class="t sm">response</text>
+<path d="M796 222H812" class="e"/><path d="M812 132V318" class="e"/>
+<path d="M812 132H830" class="e" marker-end="url(#a)"/><path d="M812 222H830" class="e" marker-end="url(#a)"/><path d="M812 318H830" class="e" marker-end="url(#a)"/>
+<rect x="830" y="104" width="150" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="905" y="129" class="t">Rate agreement</text><text x="905" y="147" class="s">if approved</text>
+<rect x="830" y="194" width="150" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="905" y="219" class="t">Verify alternatives</text><text x="905" y="237" class="s">if names offered</text>
+<rect x="830" y="290" width="150" height="56" rx="4" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"/>
+<text x="905" y="315" class="t">Escalate</text><text x="905" y="333" class="s">if denied or silent</text>
+<path d="M905 250V290" class="e" marker-end="url(#a)"/><text x="913" y="274" class="l" text-anchor="start">none fit</text>
+<path d="M905 346V370H742" class="e"/><path d="M742 370V262" class="e" marker-end="url(#a)"/><text x="823.5" y="364" class="l" text-anchor="middle">insurer decides again</text>
+
+<rect x="1035" y="110" width="150" height="44" rx="22" fill="#edf7f0" stroke="#2a8a4a" stroke-width="1.4"/>
+<text x="1110" y="137" class="t">In-network pricing</text>
+<rect x="1035" y="200" width="150" height="44" rx="22" fill="#edf7f0" stroke="#2a8a4a" stroke-width="1.4"/>
+<text x="1110" y="227" class="t">Switch in network</text>
+<path d="M980 132H1035" class="e" marker-end="url(#a)"/>
+<path d="M980 222H1035" class="e" marker-end="url(#a)"/><text x="1007.5" y="214" class="l" text-anchor="middle">one fits</text>
+
+<path d="M340 250V420H1110" class="e"/><path d="M1110 420V244" class="e" marker-end="url(#a)"/><text x="702.5" y="412" class="l" text-anchor="middle">network adequate: patient switches to a timely in-network therapist</text>
+</svg>
