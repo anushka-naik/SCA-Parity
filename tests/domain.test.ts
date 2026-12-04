@@ -166,6 +166,23 @@ describe('filing and workflow', () => {
     assert.throws(() => fileCase(d), WorkflowError);
   });
 
+  it('lets steps 1 to 4 run without a therapist, but needs one to file', () => {
+    const d = completeDraft(sampleCase());
+    d.therapist.name = '';
+    d.therapist.npi = '';
+    assert.equal(filingBlocker(d, 4), '');
+    assert.match(filingBlocker(d, 5), /therapist’s name/);
+  });
+
+  it('files without the therapist’s attestation and labels it self-reported', () => {
+    const d = completeDraft(sampleCase());
+    d.signatures.therapist = false;
+    const c = fileCase(d);
+    assert.equal(c.status, 'Filed');
+    assert.match(packetText(c), /provided by the member from their own health records/);
+    assert.match(packetText(c), /not attested/);
+  });
+
   it('files with a NY 3-business-day legal clock', () => {
     const c = filed();
     assert.equal(c.status, 'Filed');

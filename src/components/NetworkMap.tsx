@@ -5,18 +5,15 @@ import { businessDaysBetween, calendarDaysBetween, fromIso } from '../../shared/
 import { fitsPrefs, hash, hasPrefs, OUTCOME_LABELS } from '../../shared/network.ts';
 import { fmtDate, fmtStamp } from '../../shared/packet.ts';
 import type { Case, DirectoryEntry } from '../../shared/types.ts';
+import { addBasemap } from '../basemap.ts';
 import { placeAt, zipCenter } from '../geo.ts';
-import { money, Seg } from '../ui.tsx';
+import { Seg } from '../ui.tsx';
 
 type Std = { n: number; unit: 'business' | 'calendar' };
 type Status = 'off' | 'q' | 'wait' | 'ok' | 'late' | 'no' | 'ghost';
 type View = 'fit' | 'offered' | 'prefs';
 const MINE = 'mine';
 
-/** Esri's quiet gray canvas: no API key, with a separate label layer on top. */
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas';
-const TILES = [`${ESRI}/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, `${ESRI}/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`];
-const ATTRIBUTION = 'Tiles &copy; <a href="https://www.esri.com">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors';
 const MI = 1609.34;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -36,6 +33,18 @@ function statusOf(c: Case, r: DirectoryEntry, next: string | null, std: Std, now
 }
 
 const BADGE: Record<Status, string> = { off: '', q: '', wait: 'wait', ok: 'ok', late: 'late', no: '', ghost: 'ghost' };
+
+/**
+ * Network standing of an insurer listing, as far as outreach has shown it.
+ * Every listing claims to be in network; a call either confirms it, refutes it, or never got through.
+ */
+type Net = 'in' | 'listed' | 'out';
+function networkOf(r: DirectoryEntry): Net {
+  if (r.outcome === 'notinnet') return 'out';
+  if (!r.outcome || r.outcome === 'disconnected' || r.outcome === 'noanswer') return 'listed';
+  return 'in';
+}
+const NET_LABEL: Record<Net, string> = { in: 'In network', listed: 'Listed in network, unconfirmed', out: 'Listed, but not in network' };
 
 /* ---------- Card artwork: a soft banner per clinician, seeded by name ---------- */
 const TONES = [
@@ -95,8 +104,6 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
   // One stable order (closest first) and a fixed count, so cards never jump while results land.
   const visible = base.filter((r) => !follow || !inView || inView.has(r.id)).sort((a, b) => a.dist - b.dist || a.name.localeCompare(b.name));
   const shown = showAll ? visible : visible.slice(0, 5);
-  const mineShown = !follow || !inView || inView.has(MINE) || !placed.has(MINE);
-  const copay = d.benefits?.copay;
 
   /* ---------- Leaflet ---------- */
   const host = useRef<HTMLDivElement>(null);
@@ -118,7 +125,7 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
     if (!host.current) return;
     const m = L.map(host.current, { zoomControl: false, scrollWheelZoom: false, zoomSnap: 0.25 });
     m.attributionControl.setPrefix(false);
-    TILES.forEach((url, i) => L.tileLayer(url, { attribution: i ? undefined : ATTRIBUTION, className: 'map-tiles', maxZoom: 16 }).addTo(m));
+    addBasemap(m);
     m.on('click', () => {
       m.scrollWheelZoom.enable();
       setSel(null);
@@ -205,7 +212,7 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
     type Pill = { id: string; at: [number, number]; label: string; cls: string; onClick: () => void };
     const pills: Pill[] = [];
     const mineAt = placed.get(MINE);
-    if (mineAt) pills.push({ id: MINE, at: mineAt, label: `${money(d.therapist.fee)} · ${esc(d.therapist.name.split(' ')[0] || 'Your therapist')}`, cls: 'mine', onClick: () => setSel(MINE) });
+    if (mineAt) pills.push({ id: MINE, at: mineAt, label: `${esc(d.therapist.name.split(' ')[0] || 'Your therapist')} · out of network`, cls: 'mine', onClick: () => setSel(MINE) });
     for (const r of rows) {
       const at = placed.get(r.id);
       if (!at) continue;
@@ -276,19 +283,7 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
           <Seg<View> label="Show listings" value={view} onChange={setView} options={views} />
         </div>
         <div className="tc-grid" ref={grid}>
-          {view === 'fit' && mineShown && d.therapist.name && (
-            <article className={`tc mine ${sel === MINE ? 'on' : ''}`} data-id={MINE} onMouseEnter={hover(MINE)} onMouseLeave={hover(null)} onClick={() => setSel(MINE)}>
-              <Art name={d.therapist.name} tone={1} />
-              <div className="tc-body">
-                <div className="tc-line"><strong>{d.therapist.name}</strong><span className="tc-badge mine">Your therapist</span></div>
-                <small>{d.therapist.cred}{d.therapist.miles ? ` · ${d.therapist.miles} mi` : ''} · Out of network</small>
-                <div className="tc-foot">
-                  <span><b className="num">{money(d.therapist.fee)}</b> <span className="muted">now</span></span>
-                  {copay != null && <span className="tc-link">{money(copay)} if approved</span>}
-                </div>
-              </div>
-            </article>
-          )}
+          <div className="tc-section"><span className="net-dot in" />{d.patient.payer}&rsquo;s in-network list <span>{visible.length} that fit</span></div>
           {shown.length === 0 && <p className="empty small" style={{ gridColumn: '1/-1' }}>{follow && inView ? 'No listings in this map area. Zoom out or turn off map search.' : view === 'prefs' ? 'No fitting listing matches the preferences.' : 'Nothing here yet.'}</p>}
           {shown.map((r, i) => {
             const st = status(r);
@@ -299,6 +294,7 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
                 onMouseEnter={hover(r.id)} onMouseLeave={hover(null)} onClick={() => setSel(r.id === sel ? null : r.id)} title={r.at ? `Contacted ${fmtStamp(r.at)}` : undefined}>
                 <Art name={r.name} tone={hash(r.name)} />
                 <div className="tc-body">
+                  <span className={`net ${networkOf(r)}`}>{NET_LABEL[networkOf(r)]}</span>
                   <div className="tc-line">
                     <strong>{r.name}</strong>
                     {usePrefs && fitsPrefs(r, prefs) && <Star size={12} fill="currentColor" className="tc-star" aria-label="Matches preferences" />}
@@ -332,11 +328,18 @@ export function NetworkMap({ d, running, std }: { d: Case; running: boolean; std
           <button className="map-recenter glass" onClick={() => recenter()}>Recenter</button>
         </div>
         <div className="map-key" aria-hidden="true">
-          <span><i className="dotk ok" />In time</span>
-          <span><i className="dotk late" />Too late or remote</span>
-          <span><i className="dotk no" />Unavailable</span>
-          <span><i className="dotk ghost" />Not in network</span>
-          <span><i className="dotk" style={{ background: 'var(--violet)' }} />{center.exact ? 'Patient' : 'Patient area'}</span>
+          <div>
+            <b>{d.patient.payer} in-network listings</b>
+            <span><i className="dotk ok" />Can see them in time</span>
+            <span><i className="dotk late" />Too late or video only</span>
+            <span><i className="dotk no" />Unavailable</span>
+            <span><i className="dotk ghost" />Says not in network</span>
+          </div>
+          <div>
+            <b>Out of network</b>
+            <span><i className="keypill" />Your therapist</span>
+            <span><i className="dotk" style={{ background: 'var(--violet)' }} />{center.exact ? 'Patient' : 'Patient area'}</span>
+          </div>
         </div>
       </div>
     </div>

@@ -8,9 +8,11 @@ import { isValidNpi } from '../../shared/npi.ts';
 import { defaultSummary, fmtDate, fmtStamp, packetText } from '../../shared/packet.ts';
 import { bestRoute, buildRoutes, type Strength } from '../../shared/routes.ts';
 import { ruleFor } from '../../shared/rules.ts';
+import { filingBlocker } from '../../shared/workflow.ts';
 import type { Case, Cpt, Credential, Format, PlanType, Prefs, StateCode, TimeSlot } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { Packet } from '../components/Packet.tsx';
+import { CaseChecklist } from '../components/CaseChecklist.tsx';
 import { ArrowRight, Check, ChevronDown, Clock, Languages, Radar, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react';
 import { navigate } from '../App.tsx';
 import { NetworkMap } from '../components/NetworkMap.tsx';
@@ -77,8 +79,8 @@ export function CoverageStep({ d, set, meta }: StepProps) {
       </div>
 
       <div className="card">
-        <h2>The therapist they want to keep</h2>
-        <div style={{ height: 12 }} />
+        <h2>Your therapist <span className="muted" style={{ fontWeight: 400 }}>(optional for now)</span></h2>
+        <p className="muted small" style={{ margin: '4px 0 12px' }}>No therapist yet? Leave these as they are. The fee is used to estimate what out-of-network care costs.</p>
         <div className="grid4">
           <Field label="Distance from patient (mi)"><input type="number" min={0} step={0.1} value={d.therapist.miles ?? ''} placeholder="Optional" onChange={(ev) => set((x) => void (x.therapist.miles = numOrNull(ev.target.value)))} /></Field>
           <Field label="Session fee ($)"><input type="number" inputMode="numeric" value={d.therapist.fee || ''} onChange={(ev) => set((x) => void (x.therapist.fee = Number(ev.target.value) || 0))} /></Field>
@@ -226,7 +228,7 @@ export function NeedsStep({ d, set, meta }: StepProps) {
                 <Seg<string> label="Travel distance" value={String(d.needs.maxMiles ?? 'any')} onChange={(v) => need((x) => (x.maxMiles = v === 'any' ? null : Number(v)))} options={[['3', '3 mi'], ['5', '5 mi'], ['10', '10 mi'], ['15', '15 mi'], ['any', 'Any']]} />
               </div>
               <div className="frow" style={{ alignItems: 'start' }}>
-                <span>Why in person<small>Written by the therapist</small></span>
+                <span>Why in person<small>From your health records or therapist</small></span>
                 <textarea value={d.needs.reason} placeholder="Clinical reason in-person care is needed" onChange={(ev) => set((x) => void (x.needs.reason = ev.target.value))} />
               </div>
             </>
@@ -291,8 +293,8 @@ export function NeedsStep({ d, set, meta }: StepProps) {
       </div>
 
       <div className="card">
-        <h2>Therapist details</h2>
-        <p className="muted small" style={{ margin: '0 0 16px' }}>Verified against the national NPI registry.</p>
+        <h2>Therapist details <span className="muted" style={{ fontWeight: 400 }}>(optional for now)</span></h2>
+        <p className="muted small" style={{ margin: '0 0 16px' }}>Needed before you file, since the request names who it covers. Verified against the national NPI registry.</p>
         <div className="grid2">
           <Field label="Therapist name"><input type="text" value={d.therapist.name} placeholder="Full name" onChange={(ev) => set((x) => void (x.therapist.name = ev.target.value))} /></Field>
           <Field label="NPI" hint={d.therapist.npi ? <small className={npiOk ? 'ok' : 'err'}>{npiOk ? '✓ Valid NPI format (check digit verified)' : 'Check digit doesn’t match'}</small> : undefined}>
@@ -358,20 +360,6 @@ export function NetworkStep({ d, set }: StepProps) {
 
   const lang = d.needs.language && d.needs.language !== 'English' ? d.needs.language : null;
   const miles = d.needs.format === 'inperson' && d.needs.maxMiles ? d.needs.maxMiles : null;
-  const funnel: [string, number, string][] = a
-    ? [
-        [`Listed near ${d.patient.zip}`, a.listed, ''],
-        ['Lists the needed treatment', a.treat, ''],
-        ...(lang ? [[`Also speaks ${lang}`, a.lang, ''] as [string, number, string]] : []),
-        ...(miles ? [[`Within ${miles} miles`, a.near, ''] as [string, number, string]] : []),
-        ['Reachable', a.reach, ''],
-        ['Confirms in network', a.inn, ''],
-        ['Taking patients for this need', a.acc, ''],
-        [d.needs.format === 'inperson' ? 'Can see them in person' : 'Can see them', a.fmtOk, 'o'],
-        [`Within ${a.std.n} ${a.std.unit} days`, a.within, a.within ? 'g' : 'o'],
-      ]
-    : [];
-
   return (
     <div className="stack">
       <div className="xhead">
@@ -397,7 +385,7 @@ export function NetworkStep({ d, set }: StepProps) {
         <div className="reqbar">
           <div className="chips">
             {d.needs.specs.map((s) => <span key={s} className="rchip">{s}<small>Treatment plan</small></span>)}
-            {d.needs.format === 'inperson' && <span className="rchip">In person<small className={d.needs.reason ? 'ok' : ''}>{d.needs.reason ? 'Backed by therapist’s note' : 'Needs a clinical reason'}</small></span>}
+            {d.needs.format === 'inperson' && <span className="rchip">In person<small className={d.needs.reason ? 'ok' : ''}>{d.needs.reason ? 'Reason on file' : 'Needs a clinical reason'}</small></span>}
             {miles && <span className="rchip">Within {miles} mi<small>Travel limit</small></span>}
             {lang && <span className="rchip">{lang}<small>Language of care</small></span>}
             {d.needs.prefs?.gender && d.needs.prefs.gender !== 'Any' && <span className="rchip pref">{d.needs.prefs.gender}<small>Preference</small></span>}
@@ -419,24 +407,10 @@ export function NetworkStep({ d, set }: StepProps) {
         </div>
       )}
 
-      {a && ran && (
-        <details className="card disclosure" open style={{ paddingBlock: 4 }}>
-          <summary>See how the requirements narrowed the search<span className="meta">{a.listed} listed → {a.within} in time</span><ChevronDown size={16} className="chev" /></summary>
-          <div className="body">
-            <div className="funnel">
-              {funnel.map(([l, v, k]) => (
-                <div className="fr" key={l}>
-                  <span>{l}</span>
-                  <div className="bar"><b className={k} style={{ width: `${a.listed ? Math.max(v ? 3 : 0, (v / a.listed) * 100) : 0}%` }} /></div>
-                  <b className="num" style={{ textAlign: 'right' }}>{v}</b>
-                </div>
-              ))}
-            </div>
-            <p className="tiny" style={{ margin: '12px 0 0' }}>
-              Directory snapshot saved {d.snapshotAt ? fmtStamp(d.snapshotAt) : ''}. {note || 'Sandbox directory with fictional providers. Outreach is simulated in this demo.'}
-            </p>
-          </div>
-        </details>
+      {a?.complete && !running && (
+        <p className="tiny" style={{ margin: 0 }}>
+          Directory snapshot saved {d.snapshotAt ? fmtStamp(d.snapshotAt) : ''}. {note || 'Sandbox directory with fictional providers. Outreach is simulated in this demo.'}
+        </p>
       )}
 
       {a?.complete && !running && (
@@ -511,7 +485,9 @@ export function RouteStep({ d, set }: StepProps) {
 
 export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFile: () => void; filing: boolean }) {
   const [drafting, setDrafting] = useState(false);
+  const [tab, setTab] = useState<'case' | 'packet'>('case');
   const toast = useToast();
+  const blocker = filingBlocker(d, 5);
 
   useEffect(() => {
     if (d.request.rate == null) set((x) => void (x.request.rate = askRate(x)));
@@ -543,10 +519,12 @@ export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFi
     <div className="side2">
       <div className="stack">
         <div className="row between">
-          <h2>Request packet</h2>
-          <button className="btn ghost sm" onClick={copy}>Copy text</button>
+          <Seg<'case' | 'packet'> label="Request view" value={tab} onChange={setTab} options={[['case', 'Case checklist'], ['packet', 'Request packet']]} />
+          {tab === 'packet' && <button className="btn ghost sm" onClick={copy}>Copy text</button>}
         </div>
-        <Packet c={d} />
+        <div className="fade" key={tab}>
+          {tab === 'case' ? <CaseChecklist c={d} onOpenPacket={() => { setTab('packet'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> : <Packet c={d} />}
+        </div>
       </div>
       <div className="stack sticky">
         <div className="card">
@@ -565,16 +543,29 @@ export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFi
         </div>
 
         <div className="card">
+          <h3>Therapist on the request</h3>
+          <p className="muted small" style={{ margin: '4px 0 12px' }}>The insurer agrees to cover one named therapist.</p>
+          <div className="grid2">
+            <Field label="Therapist name"><input type="text" value={d.therapist.name} placeholder="Full name" onChange={(ev) => set((x) => void (x.therapist.name = ev.target.value))} /></Field>
+            <Field label="NPI" hint={d.therapist.npi && !isValidNpi(d.therapist.npi) ? <small className="err">Check digit doesn’t match</small> : undefined}>
+              <input type="text" inputMode="numeric" maxLength={10} value={d.therapist.npi} placeholder="10 digits" onChange={(ev) => set((x) => { x.therapist.npi = ev.target.value.replace(/\D/g, ''); x.therapist.verified = null; })} />
+            </Field>
+          </div>
+        </div>
+
+        <div className="card">
           <h3>Signatures</h3>
           <label className="row small check">
             <input type="checkbox" checked={d.signatures.therapist} onChange={(ev) => set((x) => void (x.signatures.therapist = ev.target.checked))} />
-            {d.therapist.name || 'The therapist'} attests the clinical information is accurate
+            <span>{d.therapist.name || 'The therapist'} attests the clinical information is accurate <span className="muted">(optional)</span></span>
           </label>
+          {!d.signatures.therapist && <p className="tiny" style={{ margin: '2px 0 8px' }}>Without this, the request says the clinical information comes from your own health records.</p>}
           <label className="row small check">
             <input type="checkbox" checked={d.signatures.patient} onChange={(ev) => set((x) => void (x.signatures.patient = ev.target.checked))} />
             {d.patient.name || 'The patient'} authorizes Parity to act on their behalf
           </label>
-          <button className="btn" style={{ width: '100%', marginTop: 16 }} disabled={!(d.signatures.therapist && d.signatures.patient) || filing} onClick={onFile}>
+          {blocker && <p className="err small" style={{ margin: '12px 0 0' }}>{blocker}</p>}
+          <button className="btn" style={{ width: '100%', marginTop: 16 }} disabled={!!blocker || filing} onClick={onFile}>
             {filing ? <><Spinner /> Filing</> : `File with ${d.patient.payer}`}
           </button>
         </div>
