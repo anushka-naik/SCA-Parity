@@ -19,7 +19,7 @@ export function newCase(): Case {
     patient: { name: '', state: 'NY', zip: '', payer: 'Aetna', plan: 'fully', memberId: '', dob: '' },
     noOON: false,
     benefits: null,
-    needs: { specs: [], format: 'inperson', reason: '', language: 'English', sessions: null, phq: null, gad: null },
+    needs: { specs: [], format: 'inperson', reason: '', language: 'English', maxMiles: null, prefs: { gender: 'Any', times: [] }, sessions: null, phq: null, gad: null },
     therapist: { name: '', cred: 'LCSW', npi: '', fee: 180, cpt: '90837', verified: null },
     directory: null,
     snapshotAt: null,
@@ -35,17 +35,20 @@ export function newCase(): Case {
 /** The demo patient used by "Fill with sample patient". */
 export function sampleCase(): Case {
   const c = newCase();
-  c.patient = { ...c.patient, name: 'Maya Rodriguez', state: 'NY', zip: '10025', payer: 'Aetna', plan: 'fully' };
+  c.id = 'demo-' + c.id; // shares the demo seed, so the walkthrough is the same every time
+  c.patient = { ...c.patient, name: 'Maya Rodriguez', state: 'NY', zip: '10025', payer: 'Aetna', plan: 'fully', memberId: 'W284661903' };
   c.needs = {
     specs: ['Trauma and EMDR'],
     format: 'inperson',
     reason: 'Maya dissociates during trauma processing. Her treatment plan calls for in-person EMDR so grounding can be done safely in the room.',
     language: 'English',
+    maxMiles: 10,
+    prefs: { gender: 'Any', times: ['Evenings'] },
     sessions: 6,
     phq: 17,
     gad: 14,
   };
-  c.therapist = { name: 'Elena Chen', cred: 'LCSW', npi: DEMO_NPI, fee: 200, cpt: '90837', verified: null };
+  c.therapist = { name: 'Elena Chen', cred: 'LCSW', npi: DEMO_NPI, fee: 200, cpt: '90837', miles: 1.4, verified: null };
   return c;
 }
 

@@ -5,29 +5,16 @@ import type { Status } from '../shared/types.ts';
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 export const money2 = (n: number) => '$' + Number(n).toFixed(2);
 
-export const Icon = {
-  cases: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="3" />
-      <path d="M3 9h18M8 14h8" />
-    </svg>
-  ),
-  plus: (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v8M8 12h8" />
-    </svg>
-  ),
-  logo: (
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx="11" cy="14" r="8" fill="#0071e3" opacity=".9" />
-      <circle cx="17" cy="14" r="8" fill="#30c26a" opacity=".85" />
-    </svg>
-  ),
-};
+/** Parity mark: two overlapping circles, the patient's cost meeting the in-network price. */
+export const Logo = ({ size = 16 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="6" cy="8" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+    <circle cx="10" cy="8" r="4.6" fill="currentColor" opacity=".55" />
+  </svg>
+);
 
 const PILL: Partial<Record<Status, string>> = {
-  Filed: 'blue', 'Names offered': 'orange', 'Sent back': 'blue', Negotiating: 'orange',
+  Filed: 'blue',
   Active: 'green', Denied: 'red', Appeal: 'orange', Escalated: 'red',
 };
 export const StatusPill = ({ status, big }: { status: Status; big?: boolean }) => (
@@ -38,11 +25,14 @@ export const StatusPill = ({ status, big }: { status: Status; big?: boolean }) =
 
 export const Pill = ({ tone = '', children }: { tone?: string; children: ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
-  const colors = ['#0071e3', '#30a46c', '#bf5af2', '#ff9f0a', '#ff375f', '#64d2ff'];
+const AV_TONES: [string, string][] = [
+  ['var(--lavender)', 'var(--violet-ink)'], ['var(--greenT)', 'var(--green)'], ['var(--warm)', 'var(--warmInk)'], ['var(--fill)', 'var(--ink)'],
+];
+export function Avatar({ name, size = 38 }: { name: string; size?: number }) {
   const initials = name.split(' ').filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+  const [bg, fg] = AV_TONES[hash(name) % AV_TONES.length];
   return (
-    <div className="av" style={{ width: size, height: size, fontSize: size * 0.36, background: colors[hash(name) % colors.length] }}>
+    <div className="av" style={{ width: size, height: size, fontSize: size * 0.36, borderRadius: size * 0.29, background: bg, color: fg }}>
       {initials}
     </div>
   );

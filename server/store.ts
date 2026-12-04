@@ -10,7 +10,8 @@ import type { Case } from '../shared/types.ts';
 export class CaseStore {
   private cases = new Map<string, Case>();
 
-  constructor(private file: string) {
+  /** `prepare` runs on seeded sample cases, e.g. to sign their evidence like any captured record. */
+  constructor(private file: string, private prepare: (c: Case) => Case = (c) => c) {
     this.load();
   }
 
@@ -50,7 +51,7 @@ export class CaseStore {
 
   reset(): Case[] {
     this.cases.clear();
-    seedCases().forEach((c) => this.cases.set(c.id, c));
+    seedCases().map(this.prepare).forEach((c) => this.cases.set(c.id, c));
     this.persist();
     return this.list();
   }

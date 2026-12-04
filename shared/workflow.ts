@@ -1,24 +1,17 @@
-import { floorRate, askRate, medicareRate, payerRate, CREDENTIALS } from './catalog.ts';
+import { askRate } from './catalog.ts';
 import { fmtDate } from './packet.ts';
-import { hash, rng, fictionalName, analyzeNetwork } from './network.ts';
+import { hash, analyzeNetwork } from './network.ts';
 import { isValidNpi } from './npi.ts';
 import { buildRoutes } from './routes.ts';
 import { ruleFor } from './rules.ts';
-import type { Case, CaseEvent, EventKind, OfferCheck } from './types.ts';
+import type { Case, CaseEvent, EventKind } from './types.ts';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 
 export type CaseAction =
-  | { type: 'insurer_offered_names' }
   | { type: 'insurer_approved' }
   | { type: 'insurer_denied' }
   | { type: 'deadline_passed' }
-  | { type: 'check_offered'; index: number; check: OfferCheck }
-  | { type: 'patient_switches' }
-  | { type: 'send_back' }
-  | { type: 'set_rate'; field: 'offered' | 'counter'; value: number }
-  | { type: 'send_counter' }
-  | { type: 'accept_rate'; which: 'offered' | 'counter' }
   | { type: 'log_session' }
   | { type: 'renew' }
   | { type: 'ladder_step'; index: number };
@@ -80,24 +73,20 @@ export function applyAction(input: Case, action: CaseAction, now = Date.now()): 
   };
 
   switch (action.type) {
-    case 'insurer_offered_names': {
-      need(['Filed', 'Sent back'].includes(c.status), 'Only a filed case can receive names');
-      const r = rng(hash(c.id + 'offer' + c.events.length));
-      c.offered = [0, 1, 2].map(() => ({ name: fictionalName(r), cred: CREDENTIALS[Math.floor(r() * 3)], check: '' as OfferCheck }));
-      c.status = 'Names offered';
-      push('o', `${c.patient.payer} offered 3 in-network therapists`, 'We’re checking each one before anyone switches.');
-      break;
-    }
     case 'insurer_approved': {
-      need(['Filed', 'Sent back', 'Denied', 'Appeal', 'Escalated'].includes(c.status), 'Nothing to approve');
-      const f = floorRate(c);
-      c.status = 'Negotiating';
-      c.rate = { offered: Math.round(f * 0.88), counter: Math.max(askRate(c), Math.round(f)), sent: false };
-      push('g', `${c.patient.payer} approved in-network coverage`, 'Rate negotiation is next.');
+      need(['Filed', 'Denied', 'Appeal', 'Escalated'].includes(c.status), 'Nothing to approve');
+      // Approval signs the agreement at the rate proposed in the request.
+      const rate = c.request.rate ?? askRate(c);
+      const end = new Date(now);
+      end.setMonth(end.getMonth() + (c.request.months || 6));
+      c.agreement = { rate, auth: 'SCA-' + String(hash(c.id)).slice(0, 7), total: c.request.sessions || 24, used: 0, start: now, end: end.getTime() };
+      c.request.rate = rate;
+      c.status = 'Active';
+      push('g', `${c.patient.payer} approved at ${money(rate)} per session`, `Authorization ${c.agreement.auth}, ${c.agreement.total} sessions, ${fmtDate(now)} to ${fmtDate(end)}.`);
       break;
     }
     case 'insurer_denied': {
-      need(['Filed', 'Sent back'].includes(c.status), 'Only a filed case can be denied');
+      need(c.status === 'Filed', 'Only a filed case can be denied');
       c.status = 'Denied';
       c.ladder = [
         { title: 'Internal appeal', detail: `Appeal to ${c.patient.payer} with the contact log and the denial reason rebutted.`, action: 'File appeal' },
@@ -108,57 +97,13 @@ export function applyAction(input: Case, action: CaseAction, now = Date.now()): 
       break;
     }
     case 'deadline_passed': {
-      need(['Filed', 'Sent back'].includes(c.status), 'Only a filed case can pass its deadline');
+      need(c.status === 'Filed', 'Only a filed case can pass its deadline');
       c.status = 'Escalated';
       c.ladder = [
         { title: 'Formal grievance to insurer', detail: 'Notes the missed deadline and asks for a decision within 2 business days.', action: 'Send grievance' },
         { title: 'State complaint', detail: `File with ${rule.regulator.name}. A missed legal deadline is strong grounds.`, action: 'File complaint' },
       ];
       push('r', 'Deadline passed with no answer', rule.clock ? `${c.patient.payer} missed the ${rule.clock.n}-business-day deadline.` : 'No answer by our follow-up date.');
-      break;
-    }
-    case 'check_offered': {
-      need(c.status === 'Names offered' && !!c.offered?.[action.index], 'No such offered name');
-      c.offered![action.index].check = action.check;
-      break;
-    }
-    case 'patient_switches': {
-      const fit = c.offered?.find((o) => o.check === 'fits');
-      need(c.status === 'Names offered' && !!fit, 'No verified fit to switch to');
-      c.status = 'Closed';
-      c.closeNote = `${c.patient.name} switched to ${fit!.name}, in network. Goal reached: timely care at in-network cost.`;
-      push('g', `Switched to ${fit!.name}`, 'In-network care found and verified.');
-      break;
-    }
-    case 'send_back': {
-      const reasons: Record<string, string> = { full: 'not taking patients', nospec: 'no ' + c.needs.specs[0], late: 'too late', notinnet: 'not in network' };
-      need(c.status === 'Names offered' && !!c.offered?.every((o) => o.check && o.check !== 'fits'), 'Check every name first');
-      c.status = 'Sent back';
-      c.sentBackAt = now;
-      push('b', 'Sent back with evidence', c.offered!.map((o) => `${o.name}: ${reasons[o.check]}`).join('; '));
-      break;
-    }
-    case 'set_rate': {
-      need(c.status === 'Negotiating' && !!c.rate, 'Not negotiating');
-      c.rate![action.field] = Math.max(0, Number(action.value) || 0);
-      break;
-    }
-    case 'send_counter': {
-      need(c.status === 'Negotiating' && !!c.rate, 'Not negotiating');
-      c.rate!.sent = true;
-      push('b', `Counteroffer sent: ${money(c.rate!.counter)}`, `Backed by Medicare 2026 ($${medicareRate(c).toFixed(2)})${payerRate(c) ? ` and ${c.patient.payer} averages` : ''}.`);
-      break;
-    }
-    case 'accept_rate': {
-      need(c.status === 'Negotiating' && !!c.rate, 'Not negotiating');
-      need(action.which === 'offered' || c.rate!.sent, 'Send the counter first');
-      const rate = c.rate![action.which];
-      const end = new Date(now);
-      end.setMonth(end.getMonth() + (c.request.months || 6));
-      c.agreement = { rate, auth: 'SCA-' + String(hash(c.id)).slice(0, 7), total: c.request.sessions || 24, used: 0, start: now, end: end.getTime() };
-      c.request.rate = rate;
-      c.status = 'Active';
-      push('g', `Agreement signed at ${money(rate)} per session`, `Authorization ${c.agreement.auth}, ${c.agreement.total} sessions, ${fmtDate(now)} to ${fmtDate(end)}.`);
       break;
     }
     case 'log_session': {

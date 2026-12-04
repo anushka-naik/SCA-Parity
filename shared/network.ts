@@ -1,7 +1,7 @@
 import { addBusinessDays, businessDaysBetween, calendarDaysBetween, fromIso, toIso } from './calendar.ts';
-import { CREDENTIALS, SPECIALTIES } from './catalog.ts';
+import { CREDENTIALS, LANGUAGES, SPECIALTIES } from './catalog.ts';
 import { BENCHMARK_STD, ruleFor } from './rules.ts';
-import type { Case, DirectoryEntry, ListingFormat, Outcome } from './types.ts';
+import type { Attempt, Case, DirectoryEntry, Gender, ListingFormat, Outcome, Prefs, TimeSlot } from './types.ts';
 
 export const OUTCOME_LABELS: Record<Outcome, string> = {
   disconnected: 'Number not in service',
@@ -14,6 +14,32 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
 };
 
 const FIRST = ['Avery', 'Jordan', 'Priya', 'Marcus', 'Lena', 'Tomas', 'Grace', 'Omar', 'Hannah', 'Diego', 'Naomi', 'Samuel', 'Iris', 'Theo', 'Rosa', 'Malik', 'Clara', 'Ethan', 'Yuki', 'Nadia', 'Felix', 'Amara', 'Leo', 'Sofia'];
+const WOMEN = new Set(['Priya', 'Lena', 'Grace', 'Hannah', 'Naomi', 'Iris', 'Rosa', 'Clara', 'Yuki', 'Nadia', 'Amara', 'Sofia']);
+const NONBINARY = new Set(['Avery', 'Jordan']);
+/** Share of sandbox clinicians who list each extra language (English is universal). */
+const LANG_SHARE: Record<string, number> = { Spanish: 0.28, Mandarin: 0.1, Hindi: 0.08, Korean: 0.06, Arabic: 0.05 };
+
+/* ---------- Requirements: these narrow the evidence the insurer must answer ---------- */
+
+type Needs = Pick<Case['needs'], 'specs' | 'language' | 'maxMiles' | 'format'>;
+export const treats = (x: Pick<DirectoryEntry, 'specs'>, n: Pick<Needs, 'specs'>) => n.specs.some((s) => x.specs.includes(s));
+/** Unknown languages (some live directories) count as a pass rather than hiding the listing. */
+export const speaks = (x: Pick<DirectoryEntry, 'languages'>, n: Pick<Needs, 'language'>) =>
+  !n.language || n.language === 'English' || !x.languages || x.languages.includes(n.language);
+/** Distance only binds when care has to be in person. */
+export const reachable = (x: Pick<DirectoryEntry, 'dist'>, n: Pick<Needs, 'maxMiles' | 'format'>) =>
+  n.format !== 'inperson' || !n.maxMiles || !x.dist || x.dist <= n.maxMiles;
+export const fitsNeeds = (x: DirectoryEntry, n: Needs) => treats(x, n) && speaks(x, n) && reachable(x, n);
+
+/* ---------- Preferences: these only highlight listings ---------- */
+
+export const DEFAULT_PREFS: Prefs = { gender: 'Any', times: [] };
+export function fitsPrefs(x: Pick<DirectoryEntry, 'gender' | 'times'>, p: Prefs = DEFAULT_PREFS): boolean {
+  if (p.gender !== 'Any' && x.gender && x.gender !== p.gender) return false;
+  if (p.times.length && x.times && !p.times.some((t) => x.times!.includes(t))) return false;
+  return true;
+}
+export const hasPrefs = (p?: Prefs) => !!p && (p.gender !== 'Any' || p.times.length > 0);
 const LAST = ['Whitfield', 'Okafor', 'Lindqvist', 'Barros', 'Hale', 'Moreau', 'Castellano', 'Abernathy', 'Nakamura', 'Sorensen', 'Delgado', 'Pryce', 'Kowalski', 'Ashworth', 'Ferrante', 'Iyer', 'Bellamy', 'Quist', 'Mendel', 'Varga'];
 
 /** FNV-1a string hash. */
@@ -42,8 +68,12 @@ export function fictionalName(r: () => number): string {
  * Sandbox directory: fictional providers listed near the patient's ZIP.
  * Shaped like what we would read from a payer directory; never real people.
  */
-export function sandboxDirectory(c: Pick<Case, 'id' | 'patient' | 'needs'>): DirectoryEntry[] {
-  const r = rng(hash(c.patient.zip + c.patient.payer + c.needs.specs.join() + c.id));
+/** Demo cases (ids starting "demo-") share one seed, so the walkthrough tells the same story every time. */
+export const DEMO_SEED = 'demo-305';
+export const seedOf = (id: string) => (id.startsWith('demo-') ? DEMO_SEED : id);
+
+export function sandboxDirectory(c: Pick<Case, 'id' | 'patient' | 'needs'>, seed = seedOf(c.id)): DirectoryEntry[] {
+  const r = rng(hash(c.patient.zip + c.patient.payer + c.needs.specs.join() + seed));
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const n = 22 + Math.floor(r() * 10);
   const rows: DirectoryEntry[] = [];
@@ -57,15 +87,24 @@ export function sandboxDirectory(c: Pick<Case, 'id' | 'patient' | 'needs'>): Dir
     while (specs.size < 2) specs.add(pick(SPECIALTIES));
     if (r() < 0.42 && c.needs.specs.length) specs.add(pick(c.needs.specs));
     const format: ListingFormat = r() < 0.25 ? 'Telehealth only' : r() < 0.5 ? 'In person' : 'In person and telehealth';
-    rows.push({
+    const first = name.split(' ')[0];
+    const gender: Gender = NONBINARY.has(first) ? 'Nonbinary' : WOMEN.has(first) ? 'Woman' : 'Man';
+    const languages = ['English', ...LANGUAGES.filter((l) => l !== 'English' && r() < (LANG_SHARE[l] ?? 0))];
+    const times: TimeSlot[] = ['Daytime', ...(r() < 0.45 ? (['Evenings'] as const) : []), ...(r() < 0.22 ? (['Weekends'] as const) : [])];
+    const row: DirectoryEntry = {
       id: 'p' + i, name, cred: pick(CREDENTIALS), specs: [...specs], dist: +(0.4 + r() * 12).toFixed(1), format,
-      match: c.needs.specs.some((s) => specs.has(s)), outcome: null, appt: '', at: null, source: 'sandbox',
-    });
+      languages, gender, times, match: false, outcome: null, appt: '', at: null, source: 'sandbox',
+    };
+    row.match = fitsNeeds(row, c.needs);
+    rows.push(row);
   }
+  // A sandbox needs enough fitting listings to show real outreach. Adjust the closest misses.
   while (rows.filter((x) => x.match).length < 7 && c.needs.specs.length) {
     const x = rows.find((y) => !y.match);
     if (!x) break;
-    x.specs.push(c.needs.specs[0]);
+    if (!treats(x, c.needs)) x.specs.push(c.needs.specs[0]);
+    if (!speaks(x, c.needs)) x.languages = [...(x.languages ?? ['English']), c.needs.language];
+    if (!reachable(x, c.needs)) x.dist = +(0.4 + r() * Math.max(0.5, (c.needs.maxMiles ?? 12) - 0.6)).toFixed(1);
     x.match = true;
   }
   return rows;
@@ -102,15 +141,71 @@ export function ensureLateOffer(rows: DirectoryEntry[], r: () => number, now = D
  * this demo; production writes back real call and email results).
  * Seeded per case so the same case always gets the same results.
  */
-export function simulateNetworkCheck(c: Pick<Case, 'id' | 'needs'>, rows: DirectoryEntry[], snapshotAt: number): DirectoryEntry[] {
-  const r = rng(hash(c.id + snapshotAt));
+export function simulateNetworkCheck(c: Pick<Case, 'id' | 'needs' | 'patient'>, rows: DirectoryEntry[], snapshotAt: number, seed = c.id.startsWith('demo-') ? DEMO_SEED : c.id + snapshotAt): DirectoryEntry[] {
+  const r = rng(hash(seed));
   let k = 0;
   const done = rows.map((x) => (x.match ? simulateOutreach(c, x, r, snapshotAt + ++k * 4e4) : x));
-  return ensureLateOffer(done, r, snapshotAt);
+  return logAttempts(c, ensureLateOffer(done, r, snapshotAt), snapshotAt, seed);
+}
+
+/** Outreach runs in this window after the directory snapshot. */
+export const OUTREACH_WINDOW = 65 * 60e3;
+const AREA: Record<string, string> = { NY: '212', CA: '415', MD: '410', IL: '312', MS: '601' };
+
+/** A fictional number in the reserved 555-0100 to 555-0199 range. */
+export const sandboxPhone = (state: string, key: string) => `(${AREA[state] ?? '202'}) 555-01${String(hash(key) % 100).padStart(2, '0')}`;
+
+/**
+ * Writes the attempt-by-attempt record for each contacted listing, in order,
+ * through the outreach window. Uses its own seed so outcomes never change.
+ */
+function logAttempts(c: Pick<Case, 'needs' | 'patient'>, rows: DirectoryEntry[], snapshotAt: number, seed: string): DirectoryEntry[] {
+  const r = rng(hash(seed + ':attempts'));
+  const contacted = rows.filter((x) => x.match && x.outcome);
+  const gap = Math.min(5 * 60e3, (OUTREACH_WINDOW - 3 * 60e3) / Math.max(1, contacted.length));
+  const spec = c.needs.specs[0] ?? 'the requested treatment';
+  const ref = () => 'OR-' + Math.floor(r() * 0xffffff).toString(16).toUpperCase().padStart(6, '0');
+  const secs = (lo: number, hi: number) => Math.round(lo + r() * (hi - lo));
+  let i = 0;
+  return rows.map((x) => {
+    if (!x.match || !x.outcome) return x;
+    const t0 = snapshotAt + 3 * 60e3 + i++ * gap + Math.floor(r() * 40e3);
+    const call = (t: number, party: string, note: string, s?: number) => ({ t, channel: 'Phone' as const, party, note, secs: s, ref: ref() });
+    const date = x.appt ? fromIso(x.appt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    let attempts: Attempt[];
+    switch (x.outcome) {
+      case 'disconnected':
+        attempts = [call(t0, 'Carrier intercept', 'Number not in service', secs(8, 14)), { t: t0 + 90e3, channel: 'Email' as const, party: 'Directory email', note: 'No alternate contact listed; message undeliverable', ref: ref() }];
+        break;
+      case 'noanswer':
+        attempts = [call(t0, 'Voicemail', 'No answer; voicemail left with callback number', secs(40, 75)), call(t0 + 150e3, 'Voicemail', 'Second call, no answer; follow-up email sent', secs(30, 60))];
+        break;
+      case 'full':
+        attempts = [call(t0, 'Front desk', 'Not accepting new patients; no waitlist offered', secs(70, 160))];
+        break;
+      case 'notinnet':
+        attempts = [call(t0, 'Billing office', `States the practice does not participate with ${c.patient.payer} for this plan`, secs(90, 200))];
+        break;
+      case 'nospec':
+        attempts = [call(t0, 'Clinician', `Does not provide ${spec}`, secs(60, 140))];
+        break;
+      case 'teleonly':
+        attempts = [call(t0, 'Scheduler', `Telehealth only; earliest new-patient video visit ${date}`, secs(120, 240))];
+        break;
+      default:
+        attempts = [call(t0, 'Scheduler', `Earliest new-patient appointment ${date}`, secs(120, 260))];
+    }
+    const last = attempts[attempts.length - 1];
+    return { ...x, phone: x.phone ?? sandboxPhone(c.patient.state, x.id + x.name), attempts, at: last.t + (last.secs ?? 0) * 1000 };
+  });
 }
 
 export interface NetworkAnalysis {
   listed: number;
+  /** Listings that offer the treatment, then also speak the language, then are close enough. */
+  treat: number;
+  lang: number;
+  near: number;
   match: number;
   contacted: number;
   reach: number;
@@ -130,6 +225,9 @@ export function analyzeNetwork(c: Pick<Case, 'directory' | 'needs' | 'patient'>,
   const rule = ruleFor(c.patient.state);
   const rows = c.directory ?? [];
   const matched = rows.filter((x) => x.match);
+  const treat = rows.filter((x) => treats(x, c.needs));
+  const lang = treat.filter((x) => speaks(x, c.needs));
+  const near = lang.filter((x) => reachable(x, c.needs));
   const done = matched.filter((x) => x.outcome);
   const reach = done.filter((x) => x.outcome !== 'disconnected' && x.outcome !== 'noanswer');
   const inn = reach.filter((x) => x.outcome !== 'notinnet');
@@ -142,6 +240,9 @@ export function analyzeNetwork(c: Pick<Case, 'directory' | 'needs' | 'patient'>,
   const within = timed.filter((x) => x.wait <= std.n);
   return {
     listed: rows.length,
+    treat: treat.length,
+    lang: lang.length,
+    near: near.length,
     match: matched.length,
     contacted: done.length,
     reach: reach.length,

@@ -8,3 +8,4 @@ data/*.tmp
 .DS_Store
 coverage/
 data/.parity-secret
+

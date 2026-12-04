@@ -10,12 +10,9 @@
 ## Case lifecycle
 
 ```
-Draft ──file──▶ Filed ──offered names──▶ Names offered ──all checked, none fit──▶ Sent back ─┐
-                 │                         └──a name fits──▶ Closed (patient switches)      │
-                 ├──approved──▶ Negotiating ──accept──▶ Active ──sessions, renewal          │
-                 ├──denied────▶ Denied ──ladder──▶ Appeal ──reversal──▶ Negotiating          │
-                 └──no answer─▶ Escalated ──ladder / reversal──▶ Negotiating                 │
-Sent back behaves like Filed, with a fresh deadline clock ◀─────────────────────────────────┘
+Draft ──file──▶ Filed ──approved──▶ Active (agreement at the proposed rate) ──sessions, renewal
+                  ├──denied────▶ Denied ──ladder──▶ Appeal ──reversal──▶ Active
+                  └──no answer─▶ Escalated ──ladder / reversal──▶ Active
 ```
 
 ## Deadlines

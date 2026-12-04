@@ -1,11 +1,8 @@
 import { createServer } from 'node:http';
-import { createApp } from './app.ts';
+import { boot } from './boot.ts';
 import { env, integrations } from './env.ts';
-import { loadSecret, Sealer } from './seal.ts';
-import { CaseStore } from './store.ts';
 
-const store = new CaseStore(env.dataFile);
-const server = createServer(createApp(store, new Sealer(loadSecret(env.dataFile))));
+const server = createServer(boot().handle);
 
 server.listen(env.port, () => {
   const on = integrations();

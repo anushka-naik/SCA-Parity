@@ -5,11 +5,19 @@ import type { Case } from '../../shared/types.ts';
 import { filingBlocker } from '../../shared/workflow.ts';
 import { api, type Meta } from '../api.ts';
 import { navigate } from '../App.tsx';
+import { ArrowLeft, ArrowRight, Check, Eraser, Sparkles } from 'lucide-react';
 import { useToast } from '../ui.tsx';
 import { CoverageStep, NeedsStep, NetworkStep, RequestStep, RouteStep } from './steps.tsx';
 
 const KEY = 'parity:draft';
 const STEPS = ['Coverage', 'Needs', 'Network check', 'Best route', 'Request'];
+const COPY: [string, string][] = [
+  ['Who is this for?', 'The patient’s plan and the therapist they want to keep.'],
+  ['What does the patient need?', 'Requirements define the search the insurer has to answer.'],
+  ['Does the network actually work?', 'We contact every in-network listing that fits and log each result.'],
+  ['The strongest way to ask', 'Picked from the state’s rules, the plan type and your evidence.'],
+  ['Review and file', 'The request as the insurer will read it.'],
+];
 
 function loadDraft(): { draft: Case; step: number } {
   try {
@@ -84,24 +92,30 @@ export function NewCase({ meta }: { meta: Meta }) {
   };
 
   const props: StepProps = { d: draft, set, meta };
+  const [title, desc] = COPY[step - 1];
   return (
     <>
-      <h1>New case</h1>
-      <p className="sub">
-        Five short steps from an insurance card to a filed request.{' '}
-        <span className="row" style={{ display: 'inline-flex', marginLeft: 6 }}>
-          <button className="btn ghost sm" onClick={() => startOver(true)}>Fill with sample patient</button>
-          <button className="btn ghost sm" onClick={() => startOver(false)}>Clear</button>
-        </span>
-      </p>
-      <div className="steps" role="tablist">
-        {STEPS.map((s, i) => (
-          <button key={s} role="tab" aria-selected={i + 1 === step} className={`step ${i + 1 === step ? 'on' : ''} ${i + 1 < step ? 'done' : ''}`} disabled={i + 1 > maxStep} onClick={() => go(i + 1)}>
-            <i>{i + 1 < step ? '✓' : i + 1}</i>
-            {s}
-          </button>
-        ))}
-      </div>
+      <header className="wt-head">
+        <div className="row between" style={{ alignItems: 'flex-start' }}>
+          <ol className="stepper" aria-label="Case progress">
+            {STEPS.map((s, i) => (
+              <li key={s}>
+                <button aria-current={i + 1 === step ? 'step' : undefined} data-reached={i + 1 < step} disabled={i + 1 > maxStep} onClick={() => go(i + 1)}>
+                  <span>{i + 1 < step ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
+                  {s}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className="wt-tools">
+            <button className="btn link" onClick={() => startOver(true)}><Sparkles size={14} /> Sample patient</button>
+            <button className="btn link" onClick={() => startOver(false)}><Eraser size={14} /> Clear</button>
+          </div>
+        </div>
+        <div className="kicker">New case <b>· Step {step} of 5</b></div>
+        <h1 tabIndex={-1}>{title}</h1>
+        <p>{desc}</p>
+      </header>
       <div className="fade" key={step}>
         {step === 1 && <CoverageStep {...props} />}
         {step === 2 && <NeedsStep {...props} />}
@@ -109,12 +123,12 @@ export function NewCase({ meta }: { meta: Meta }) {
         {step === 4 && <RouteStep {...props} />}
         {step === 5 && <RequestStep {...props} onFile={file} filing={filing} />}
       </div>
-      <div className="row between" style={{ marginTop: 22 }}>
-        {step > 1 ? <button className="btn ghost" onClick={() => go(step - 1)}>Back</button> : <span />}
+      <div className="wizard-foot">
+        {step > 1 ? <button className="btn ghost" onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</button> : <span />}
         {step < 5 && (
           <div className="row">
             <span className="err">{blocker}</span>
-            <button className="btn" disabled={!!blocker} onClick={() => go(step + 1)}>Continue</button>
+            <button className="btn" disabled={!!blocker} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} /></button>
           </div>
         )}
       </div>

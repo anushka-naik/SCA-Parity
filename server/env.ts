@@ -17,7 +17,8 @@ loadEnv();
 export const env = {
   port: Number(process.env.PORT || 8787),
   production: process.env.NODE_ENV === 'production',
-  dataFile: process.env.DATA_FILE || resolve(process.cwd(), 'data/cases.json'),
+  // Vercel's filesystem is read-only except /tmp, which lasts only as long as a warm instance.
+  dataFile: process.env.DATA_FILE || (process.env.VERCEL ? '/tmp/parity/cases.json' : resolve(process.cwd(), 'data/cases.json')),
   stediKey: process.env.STEDI_API_KEY || '',
   providerOrgName: process.env.PROVIDER_ORG_NAME || 'Parity Demo Practice',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',

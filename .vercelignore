@@ -1,0 +1,12 @@
+# Never upload local secrets, case data or build leftovers.
+.env
+.env.*
+!.env.example
+data
+node_modules
+dist
+brag-output
+coverage
+*.log
+.DS_Store
+docs/*.mp4

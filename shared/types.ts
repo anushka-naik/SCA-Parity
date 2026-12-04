@@ -7,10 +7,17 @@ export type ListingFormat = 'Telehealth only' | 'In person' | 'In person and tel
 export type Outcome = 'disconnected' | 'noanswer' | 'full' | 'notinnet' | 'nospec' | 'teleonly' | 'offered';
 export type RouteKey = 'state' | 'sca' | 'gap' | 'nsa' | 'oon';
 export type Status =
-  | 'Draft' | 'Filed' | 'Names offered' | 'Sent back' | 'Negotiating'
+  | 'Draft' | 'Filed'
   | 'Active' | 'Denied' | 'Appeal' | 'Escalated' | 'Closed';
 export type EventKind = 'b' | 'g' | 'o' | 'r';
-export type OfferCheck = '' | 'fits' | 'full' | 'nospec' | 'late' | 'notinnet';
+export type Gender = 'Woman' | 'Man' | 'Nonbinary';
+export type TimeSlot = 'Daytime' | 'Evenings' | 'Weekends';
+
+/** Preferences help the patient choose. They are not evidence: an insurer need not meet them. */
+export interface Prefs {
+  gender: Gender | 'Any';
+  times: TimeSlot[];
+}
 
 export interface Benefits {
   source: 'stedi' | 'sandbox';
@@ -38,6 +45,18 @@ export interface NpiRecord {
   status: string;
 }
 
+/** One outreach attempt: a call or an email to a listing. */
+export interface Attempt {
+  t: number;
+  channel: 'Phone' | 'Email';
+  /** Who answered, or what happened on the line */
+  party: string;
+  note: string;
+  /** Call length in seconds */
+  secs?: number;
+  ref: string;
+}
+
 export interface DirectoryEntry {
   id: string;
   name: string;
@@ -51,6 +70,14 @@ export interface DirectoryEntry {
   at: number | null;
   source: 'sandbox' | 'fhir';
   npi?: string;
+  /** Listed phone number, when the directory provides one */
+  phone?: string;
+  /** Every outreach attempt, oldest first. The last one decided the outcome. */
+  attempts?: Attempt[];
+  /** Languages the clinician lists. Unknown for some live directories. */
+  languages?: string[];
+  gender?: Gender;
+  times?: TimeSlot[];
   /** Server signature proving this row came from Parity's directory scan and outreach. */
   seal?: string;
   /** Result entered or changed by hand rather than recorded by outreach. */
@@ -62,12 +89,6 @@ export interface CaseEvent {
   kind: EventKind;
   label: string;
   detail?: string;
-}
-
-export interface OfferedName {
-  name: string;
-  cred: string;
-  check: OfferCheck;
 }
 
 export interface LadderStep {
@@ -106,6 +127,9 @@ export interface Case {
     format: Format;
     reason: string;
     language: string;
+    /** Farthest the patient can travel for in-person care, in miles. Null means no limit. */
+    maxMiles?: number | null;
+    prefs?: Prefs;
     sessions: number | null;
     phq: number | null;
     gad: number | null;
@@ -116,6 +140,8 @@ export interface Case {
     npi: string;
     fee: number;
     cpt: Cpt;
+    /** Miles from the patient, if known. Places the therapist on the network map. */
+    miles?: number | null;
     verified?: NpiRecord | null;
   };
   directory: DirectoryEntry[] | null;
@@ -127,9 +153,6 @@ export interface Case {
   status: Status;
   events: CaseEvent[];
   filedAt?: number;
-  sentBackAt?: number;
-  offered?: OfferedName[];
-  rate?: { offered: number; counter: number; sent: boolean };
   agreement?: Agreement;
   ladder?: LadderStep[];
   closeNote?: string;

@@ -176,42 +176,23 @@ describe('filing and workflow', () => {
     assert.ok(buildPacket(c).evidence.length > 0);
   });
 
-  it('offered names: send back only after every name is checked', () => {
-    let c = applyAction(filed(), { type: 'insurer_offered_names' });
-    assert.equal(c.offered!.length, 3);
-    assert.throws(() => applyAction(c, { type: 'send_back' }), WorkflowError);
-    for (let i = 0; i < 3; i++) c = applyAction(c, { type: 'check_offered', index: i, check: 'full' });
-    c = applyAction(c, { type: 'send_back' });
-    assert.equal(c.status, 'Sent back');
-  });
-
-  it('offered names: patient can switch to a verified fit', () => {
-    let c = applyAction(filed(), { type: 'insurer_offered_names' });
-    c = applyAction(c, { type: 'check_offered', index: 1, check: 'fits' });
-    c = applyAction(c, { type: 'patient_switches' });
-    assert.equal(c.status, 'Closed');
-  });
-
-  it('approval: counter, accept, sessions, renewal', () => {
+  it('approval: agreement at the proposed rate, sessions, renewal', () => {
     let c = applyAction(filed(), { type: 'insurer_approved' });
-    assert.equal(c.status, 'Negotiating');
-    assert.throws(() => applyAction(c, { type: 'accept_rate', which: 'counter' }), WorkflowError);
-    c = applyAction(c, { type: 'send_counter' });
-    c = applyAction(c, { type: 'accept_rate', which: 'counter' });
     assert.equal(c.status, 'Active');
+    assert.equal(c.agreement!.rate, c.request.rate);
     for (let i = 0; i < 24; i++) c = applyAction(c, { type: 'log_session' });
     assert.throws(() => applyAction(c, { type: 'log_session' }), WorkflowError);
     c = applyAction(c, { type: 'renew' });
     assert.equal(c.agreement!.total, 48);
   });
 
-  it('denial: ladder runs in order and a reversal reopens negotiation', () => {
+  it('denial: ladder runs in order and a reversal activates the agreement', () => {
     let c = applyAction(filed(), { type: 'insurer_denied' });
     assert.throws(() => applyAction(c, { type: 'ladder_step', index: 1 }), WorkflowError);
     c = applyAction(c, { type: 'ladder_step', index: 0 });
     assert.equal(c.status, 'Appeal');
     c = applyAction(c, { type: 'insurer_approved' });
-    assert.equal(c.status, 'Negotiating');
+    assert.equal(c.status, 'Active');
   });
 
   it('missed deadline escalates', () => {
@@ -228,9 +209,9 @@ describe('filing and workflow', () => {
 });
 
 describe('seed data', () => {
-  it('creates a negotiating CA case and a filed MD case', () => {
+  it('creates an active CA case and a filed MD case', () => {
     const [j, s] = seedCases();
-    assert.equal(j.status, 'Negotiating');
+    assert.equal(j.status, 'Active');
     assert.equal(s.status, 'Filed');
     assert.equal(caseDeadline(s)!.legal, false);
   });

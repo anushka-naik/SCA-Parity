@@ -1,4 +1,4 @@
-import { sandboxDirectory, simulateNetworkCheck } from '../../shared/network.ts';
+import { OUTREACH_WINDOW, sandboxDirectory, simulateNetworkCheck } from '../../shared/network.ts';
 import type { Case, DirectoryEntry } from '../../shared/types.ts';
 
 interface FhirBundle {
@@ -16,7 +16,9 @@ interface FhirBundle {
  */
 export async function scanDirectory(c: Case, fhirBase: string, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<DirectoryScan> {
   const { entries, source, note } = await readDirectory(c, fhirBase, fetchImpl);
-  return { entries: simulateNetworkCheck(c, entries, now), snapshotAt: now, source, note: note + ' Outreach is simulated in this demo.' };
+  // The snapshot is taken first; outreach then runs through the window up to now.
+  const snapshotAt = now - OUTREACH_WINDOW;
+  return { entries: simulateNetworkCheck(c, entries, snapshotAt), snapshotAt, source, note: note + ' Outreach is simulated in this demo.' };
 }
 
 export interface DirectoryScan {

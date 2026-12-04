@@ -20,7 +20,7 @@ A third option often exists. In several states, an insurer that can't offer an a
 1. **Assess.** Check benefits and project what the patient pays out of network versus at in-network cost.
 2. **Prove.** Contact every in-network listing that fits the patient's needs and log each result with a timestamp. If one can see them in time, the patient switches and the case ends.
 3. **File.** Apply the patient's state law and plan type, and file a request backed by the contact log.
-4. **Resolve.** Each insurer response has a next step: agree a rate, verify any therapists the insurer offers, or escalate a denial or missed deadline until the insurer decides again.
+4. **Resolve.** An approval signs the agreement at the proposed rate. A denial or missed deadline escalates step by step until the insurer decides again.
 5. **Outcome.** The patient sees a timely in-network therapist, or keeps their own at in-network cost.
 
 ## Design principles

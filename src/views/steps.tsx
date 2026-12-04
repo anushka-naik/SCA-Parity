@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { addBusinessDays, fromIso, toIso } from '../../shared/calendar.ts';
-import { askRate, floorRate, gadBand, isDoctoral, medicareRate, payerRate, MEDICARE_SOURCE, phqBand, RATE_SOURCE } from '../../shared/catalog.ts';
+import { fromIso } from '../../shared/calendar.ts';
+import { askRate, gadBand, payerRate, MEDICARE_SOURCE, phqBand, RATE_SOURCE } from '../../shared/catalog.ts';
 import { estimate } from '../../shared/estimate.ts';
 import { DEMO_NPI } from '../../shared/factory.ts';
-import { analyzeNetwork, OUTCOME_LABELS } from '../../shared/network.ts';
+import { analyzeNetwork, DEFAULT_PREFS } from '../../shared/network.ts';
 import { isValidNpi } from '../../shared/npi.ts';
 import { defaultSummary, fmtDate, fmtStamp, packetText } from '../../shared/packet.ts';
 import { bestRoute, buildRoutes, type Strength } from '../../shared/routes.ts';
 import { ruleFor } from '../../shared/rules.ts';
-import type { Cpt, Credential, Format, Outcome, PlanType, StateCode } from '../../shared/types.ts';
+import type { Case, Cpt, Credential, Format, PlanType, Prefs, StateCode, TimeSlot } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { Packet } from '../components/Packet.tsx';
-import { PerSessionBars, SavingsChart } from '../components/SavingsChart.tsx';
+import { ArrowRight, Check, ChevronDown, Clock, Languages, Radar, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react';
+import { navigate } from '../App.tsx';
+import { NetworkMap } from '../components/NetworkMap.tsx';
+import { InsuranceCard } from '../components/InsuranceCard.tsx';
 import { Field, money, money2, numOrNull, Pill, Seg, Spinner, useToast } from '../ui.tsx';
 import type { StepProps } from './NewCase.tsx';
 
@@ -40,43 +43,44 @@ export function CoverageStep({ d, set, meta }: StepProps) {
       if (k === 'zip' || k === 'payer') x.directory = null;
     });
 
+  const rule = meta.rules[d.patient.state];
   return (
     <div className="stack">
       <div className="card">
-        <h2>Who is this for?</h2>
-        <p className="muted small" style={{ margin: '0 0 16px' }}>We use this to read the plan&rsquo;s benefits and the rules in the patient&rsquo;s state.</p>
-        <div className="grid2">
-          <Field label="Patient name"><input type="text" value={d.patient.name} placeholder="Full name" onChange={(ev) => patient('name', ev.target.value)} /></Field>
-          <Field label="ZIP code"><input type="text" inputMode="numeric" maxLength={5} value={d.patient.zip} placeholder="10025" onChange={(ev) => patient('zip', ev.target.value.replace(/\D/g, ''))} /></Field>
-          <Field label="State">
-            <select value={d.patient.state} onChange={(ev) => patient('state', ev.target.value as StateCode)}>
-              {Object.entries(meta.rules).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Insurer">
-            <select value={d.patient.payer} onChange={(ev) => patient('payer', ev.target.value, true)}>
-              {meta.payers.map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </Field>
-          {meta.integrations.stedi && (
-            <>
-              <Field label="Member ID (for a live check)"><input type="text" value={d.patient.memberId} onChange={(ev) => patient('memberId', ev.target.value)} /></Field>
-              <Field label="Date of birth"><input type="date" value={d.patient.dob} onChange={(ev) => patient('dob', ev.target.value)} /></Field>
-            </>
-          )}
+        <div className="coverage-grid">
+          <InsuranceCard d={d} stateName={rule?.name ?? 'state'} />
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="grid2">
+              <Field label="Patient name"><input type="text" value={d.patient.name} placeholder="Full name" onChange={(ev) => patient('name', ev.target.value)} /></Field>
+              <Field label="ZIP code"><input type="text" inputMode="numeric" maxLength={5} value={d.patient.zip} placeholder="10025" onChange={(ev) => patient('zip', ev.target.value.replace(/\D/g, ''))} /></Field>
+              <Field label="Insurer">
+                <select value={d.patient.payer} onChange={(ev) => patient('payer', ev.target.value, true)}>
+                  {meta.payers.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </Field>
+              <Field label="State">
+                <select value={d.patient.state} onChange={(ev) => patient('state', ev.target.value as StateCode)}>
+                  {Object.entries(meta.rules).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}
+                </select>
+              </Field>
+              <Field label={meta.integrations.stedi ? 'Member ID (for a live check)' : 'Member ID'}><input type="text" value={d.patient.memberId} placeholder="Optional in sandbox" onChange={(ev) => patient('memberId', ev.target.value)} /></Field>
+              {meta.integrations.stedi && <Field label="Date of birth"><input type="date" value={d.patient.dob} onChange={(ev) => patient('dob', ev.target.value)} /></Field>}
+            </div>
+            <div className="field">
+              <span>Plan type</span>
+              <Seg<PlanType> label="Plan type" value={d.patient.plan} onChange={(v) => patient('plan', v)} options={[['fully', 'Employer, fully insured'], ['indiv', 'Individual'], ['self', 'Self-funded'], ['unsure', 'Not sure']]} />
+            </div>
+            {d.patient.plan === 'self' && <p className="small" style={{ color: 'var(--orange)', margin: 0 }}>State access laws usually don&rsquo;t reach self-funded plans. We&rsquo;ll lean on the plan&rsquo;s own exception policy and federal directory rules.</p>}
+            {d.patient.plan === 'unsure' && <p className="small muted" style={{ margin: 0 }}>We&rsquo;ll treat it as fully insured for now and flag it for review.</p>}
+          </div>
         </div>
-        <div className="field" style={{ marginTop: 16 }}>
-          <span>Plan type</span>
-          <Seg<PlanType> label="Plan type" value={d.patient.plan} onChange={(v) => patient('plan', v)} options={[['fully', 'Employer, fully insured'], ['indiv', 'Individual or marketplace'], ['self', 'Employer, self-funded'], ['unsure', 'Not sure']]} />
-        </div>
-        {d.patient.plan === 'self' && <p className="small" style={{ color: 'var(--orange)', margin: '10px 0 0' }}>State access laws usually don&rsquo;t reach self-funded plans. We&rsquo;ll lean on the plan&rsquo;s own exception policy and federal directory rules.</p>}
-        {d.patient.plan === 'unsure' && <p className="small muted" style={{ margin: '10px 0 0' }}>We&rsquo;ll treat it as fully insured for now and flag it for review.</p>}
       </div>
 
       <div className="card">
-        <h2>The therapist they want to see</h2>
-        <p className="muted small" style={{ margin: '0 0 16px' }}>Their fee and credential decide the estimate and the rate we&rsquo;ll ask for.</p>
-        <div className="grid3">
+        <h2>The therapist they want to keep</h2>
+        <div style={{ height: 12 }} />
+        <div className="grid4">
+          <Field label="Distance from patient (mi)"><input type="number" min={0} step={0.1} value={d.therapist.miles ?? ''} placeholder="Optional" onChange={(ev) => set((x) => void (x.therapist.miles = numOrNull(ev.target.value)))} /></Field>
           <Field label="Session fee ($)"><input type="number" inputMode="numeric" value={d.therapist.fee || ''} onChange={(ev) => set((x) => void (x.therapist.fee = Number(ev.target.value) || 0))} /></Field>
           <Field label="Session length">
             <select value={d.therapist.cpt} onChange={(ev) => set((x) => void (x.therapist.cpt = ev.target.value as Cpt))}>
@@ -96,66 +100,53 @@ export function CoverageStep({ d, set, meta }: StepProps) {
         <div className="row between">
           <div>
             <h2>Benefits</h2>
-            <p className="muted small" style={{ margin: 0 }}>A real-time eligibility check with {d.patient.payer}.</p>
           </div>
           <div className="row">
             <label className="small muted row" style={{ gap: 6, cursor: 'pointer' }}>
-              <input type="checkbox" checked={d.noOON} onChange={(ev) => set((x) => { x.noOON = ev.target.checked; x.benefits = null; })} /> Simulate plan with no out-of-network benefits
+              <input type="checkbox" checked={d.noOON} onChange={(ev) => set((x) => { x.noOON = ev.target.checked; x.benefits = null; })} /> Plan has no out-of-network benefits
             </label>
-            <button className="btn" disabled={checking} onClick={check}>{checking ? <><Spinner /> Checking</> : d.benefits ? 'Check again' : 'Check benefits'}</button>
+            <button className={d.benefits ? 'btn ghost' : 'btn'} disabled={checking} onClick={check}>{checking ? <><Spinner /> Checking</> : d.benefits ? <><RefreshCw size={15} /> Check again</> : <><ShieldCheck size={16} /> Check benefits</>}</button>
           </div>
         </div>
         {e && d.benefits && (
-          <>
-            <div className="hero fade" style={{ marginTop: 18 }}>
+          <div className="fade">
+            <div className="hero" style={{ marginTop: 18 }}>
               <div className="a">
                 <div className="small muted">Out of network today</div>
-                <div className="big num">{money(e.after)}</div>
+                <div className="big num" style={{ margin: '6px 0 4px' }}>{money(e.after)}</div>
                 <div className="small muted">per session after the deductible</div>
                 <div className="small" style={{ marginTop: 10 }}><b className="num">{money(e.oonTotal)}</b> for {e.n} sessions</div>
               </div>
               <div className="b">
-                <div className="small" style={{ color: 'var(--green)' }}>If in-network pricing is approved</div>
-                <div className="big num" style={{ color: 'var(--green)' }}>{money(e.copay)}</div>
+                <div className="small lead" style={{ fontWeight: 650 }}>If in-network pricing is approved</div>
+                <div className="big num" style={{ margin: '6px 0 4px' }}>{money(e.copay)}</div>
                 <div className="small muted">copay per session</div>
                 <div className="small" style={{ marginTop: 10 }}>Saves <b className="num">{money(e.saved)}</b> over {e.n} sessions</div>
               </div>
             </div>
-            <div className="chartgrid" style={{ marginTop: 22 }}>
-              <div>
-                <h3>What the patient pays over {e.n} sessions</h3>
-                <p className="tiny" style={{ margin: '0 0 12px' }}>Running total. Hover to see any session.</p>
-                <SavingsChart e={e} />
+            <details className="disclosure" style={{ marginTop: 18 }}>
+              <summary>Plan details and sources<span className="meta">{d.benefits.source === 'stedi' ? 'Live 271' : 'Sandbox'}</span><ChevronDown size={16} className="chev" /></summary>
+              <div className="body">
+                <div className="grid2">
+                  <dl className="elig">
+                    <div><dt>Out-of-network benefits</dt><dd>{d.benefits.hasOON ? 'Yes' : 'None'}</dd></div>
+                    <div><dt>OON deductible</dt><dd className="num">{money(d.benefits.ded)} ({money(d.benefits.met)} met)</dd></div>
+                    <div><dt>OON coinsurance</dt><dd>{Math.round(d.benefits.coins * 100)}%</dd></div>
+                    <div><dt>OON out-of-pocket max</dt><dd className="num">{money(d.benefits.oop)}</dd></div>
+                  </dl>
+                  <dl className="elig">
+                    <div><dt>Expected allowed amount</dt><dd className="num">{money2(e.allowed)}</dd></div>
+                    <div><dt>Based on</dt><dd>{payerRate(d) ? `${d.patient.payer} national avg` : 'Medicare 2026'}</dd></div>
+                    <div><dt>In-network copay</dt><dd className="num">{money(d.benefits.copay)}</dd></div>
+                    <div><dt>Source</dt><dd><Pill tone={d.benefits.source === 'stedi' ? 'green' : ''}>{d.benefits.source === 'stedi' ? 'Live 271' : 'Sandbox'}</Pill></dd></div>
+                  </dl>
+                </div>
+                <p className="tiny" style={{ margin: '12px 0 0' }}>
+                  {d.benefits.notes?.join(' ')} Trace {d.benefits.trace}. Allowed amounts use the <a href={MEDICARE_SOURCE} target="_blank" rel="noreferrer">Medicare 2026 fee schedule</a> or a <a href={RATE_SOURCE} target="_blank" rel="noreferrer">payer national average</a> where one is published. Projections use the {e.n} sessions in the request and include the out-of-network out-of-pocket max.
+                </p>
               </div>
-              <div>
-                <h3>Cost of one session</h3>
-                <p className="tiny" style={{ margin: '0 0 12px' }}>What the patient pays for each visit.</p>
-                <PerSessionBars e={e} />
-                {e.dedMetAt && e.dedMetAt > 1 && (
-                  <p className="small muted" style={{ margin: '14px 0 0' }}>
-                    Out of network, the patient pays the full {money(e.before)} until the deductible is met at session {e.dedMetAt}, then {money(e.after)} a session.
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="grid2" style={{ marginTop: 16 }}>
-              <dl className="kv">
-                <dt>Out-of-network benefits</dt><dd>{d.benefits.hasOON ? 'Yes' : 'None'}</dd>
-                <dt>OON deductible</dt><dd className="num">{money(d.benefits.ded)} ({money(d.benefits.met)} met)</dd>
-                <dt>OON coinsurance</dt><dd>{Math.round(d.benefits.coins * 100)}%</dd>
-                <dt>OON out-of-pocket max</dt><dd className="num">{money(d.benefits.oop)}</dd>
-              </dl>
-              <dl className="kv">
-                <dt>Expected allowed amount</dt><dd className="num">{money2(e.allowed)}</dd>
-                <dt>Based on</dt><dd>{payerRate(d) ? `${d.patient.payer} national avg` : 'Medicare 2026'}</dd>
-                <dt>In-network copay</dt><dd className="num">{money(d.benefits.copay)}</dd>
-                <dt>Source</dt><dd><Pill tone={d.benefits.source === 'stedi' ? 'green' : ''}>{d.benefits.source === 'stedi' ? 'Live 271' : 'Sandbox'}</Pill></dd>
-              </dl>
-            </div>
-            <p className="tiny" style={{ margin: '12px 0 0' }}>
-              {d.benefits.notes?.join(' ')} Trace {d.benefits.trace}. Allowed amounts use the <a href={MEDICARE_SOURCE} target="_blank" rel="noreferrer">Medicare 2026 fee schedule</a> or a <a href={RATE_SOURCE} target="_blank" rel="noreferrer">payer national average</a> where one is published. Projections use the {e.n} sessions in the request and include the out-of-network out-of-pocket max.
-            </p>
-          </>
+            </details>
+          </div>
         )}
       </div>
     </div>
@@ -163,6 +154,9 @@ export function CoverageStep({ d, set, meta }: StepProps) {
 }
 
 /* ---------------- Step 2: clinical needs and therapist ---------------- */
+
+const TIME_SLOTS: TimeSlot[] = ['Daytime', 'Evenings', 'Weekends'];
+const prefsOf = (c: Case): Prefs => c.needs.prefs ?? DEFAULT_PREFS;
 
 export function NeedsStep({ d, set, meta }: StepProps) {
   const [looking, setLooking] = useState(false);
@@ -186,45 +180,106 @@ export function NeedsStep({ d, set, meta }: StepProps) {
     }
   };
 
+  const prefs = prefsOf(d);
+  /** Requirement changes redraw the evidence, so the old scan and route are cleared. */
+  const need = (fn: (n: Case['needs']) => void) =>
+    set((x) => {
+      fn(x.needs);
+      x.directory = null;
+      x.routeKey = null;
+    });
+
   const nameMismatch = v && d.therapist.name && !v.name.toLowerCase().split(' ').some((p) => d.therapist.name.toLowerCase().includes(p));
 
   return (
     <div className="stack">
+      <div className="card fgroup">
+        <div className="fgroup-head">
+          <span className="tag req">Required</span>
+          <div>
+            <h2>Requirements</h2>
+            <p>The insurer must find an in-network therapist who meets all of these.</p>
+          </div>
+        </div>
+        <div>
+          <div className="frow">
+            <span>Treatment</span>
+            <div className="chips">
+              {meta.specialties.map((s) => {
+                const on = d.needs.specs.includes(s);
+                return (
+                  <button key={s} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => need((x) => (x.specs = on ? x.specs.filter((y) => y !== s) : [...x.specs, s]))}>
+                    {on && <Check size={13} strokeWidth={3} />}{s}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="frow">
+            <span>Session format</span>
+            <Seg<Format> label="Session format" value={d.needs.format} onChange={(f) => need((x) => (x.format = f))} options={[['inperson', 'In person is needed'], ['either', 'Telehealth is fine']]} />
+          </div>
+          {d.needs.format === 'inperson' && (
+            <>
+              <div className="frow">
+                <span>Travel distance</span>
+                <Seg<string> label="Travel distance" value={String(d.needs.maxMiles ?? 'any')} onChange={(v) => need((x) => (x.maxMiles = v === 'any' ? null : Number(v)))} options={[['3', '3 mi'], ['5', '5 mi'], ['10', '10 mi'], ['15', '15 mi'], ['any', 'Any']]} />
+              </div>
+              <div className="frow" style={{ alignItems: 'start' }}>
+                <span>Why in person<small>Written by the therapist</small></span>
+                <textarea value={d.needs.reason} placeholder="Clinical reason in-person care is needed" onChange={(ev) => set((x) => void (x.needs.reason = ev.target.value))} />
+              </div>
+            </>
+          )}
+          <div className="frow">
+            <span>Language</span>
+            <div className="chips">
+              {meta.languages.map((l) => (
+                <button key={l} type="button" className={`chip ${d.needs.language === l ? 'on' : ''}`} aria-pressed={d.needs.language === l} onClick={() => need((x) => (x.language = l))}>
+                  <Languages size={13} />{l}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card fgroup">
+        <div className="fgroup-head">
+          <span className="tag pref">Preference</span>
+          <div>
+            <h2>Preferences</h2>
+            <p>Highlighted on the map. Not used as evidence.</p>
+          </div>
+        </div>
+        <div>
+          <div className="frow">
+            <span>Therapist gender</span>
+            <Seg<Prefs['gender']> label="Therapist gender" value={prefs.gender} onChange={(g) => set((x) => void (x.needs.prefs = { ...prefsOf(x), gender: g }))} options={[['Any', 'No preference'], ['Woman', 'Woman'], ['Man', 'Man'], ['Nonbinary', 'Nonbinary']]} />
+          </div>
+          <div className="frow">
+            <span>Availability</span>
+            <div className="chips">
+              {TIME_SLOTS.map((t) => {
+                const on = prefs.times.includes(t);
+                return (
+                  <button key={t} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set((x) => {
+                    const p = prefsOf(x);
+                    x.needs.prefs = { ...p, times: on ? p.times.filter((y) => y !== t) : [...p.times, t] };
+                  })}>
+                    <Clock size={13} />{t}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="card">
-        <h2>What does the patient need?</h2>
-        <p className="muted small" style={{ margin: '0 0 16px' }}>Be specific and honest. The insurer only has to find one in-network therapist who meets these needs, so they define the search.</p>
-        <div className="field">
-          <span>Clinical needs</span>
-          <div className="chips">
-            {meta.specialties.map((s) => {
-              const on = d.needs.specs.includes(s);
-              return (
-                <button key={s} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set((x) => {
-                  x.needs.specs = on ? x.needs.specs.filter((y) => y !== s) : [...x.needs.specs, s];
-                  x.directory = null;
-                  x.routeKey = null;
-                })}>{s}</button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="field" style={{ marginTop: 18 }}>
-          <span>Session format</span>
-          <Seg<Format> label="Session format" value={d.needs.format} onChange={(f) => set((x) => void (x.needs.format = f))} options={[['inperson', 'In person is needed'], ['either', 'Telehealth is fine']]} />
-        </div>
-        {d.needs.format === 'inperson' && (
-          <div style={{ marginTop: 14 }}>
-            <Field label="Why in person (written by the therapist)">
-              <textarea value={d.needs.reason} placeholder="Clinical reason in-person care is needed" onChange={(ev) => set((x) => void (x.needs.reason = ev.target.value))} />
-            </Field>
-          </div>
-        )}
-        <div className="grid4" style={{ marginTop: 14 }}>
-          <Field label="Language">
-            <select value={d.needs.language} onChange={(ev) => set((x) => void (x.needs.language = ev.target.value))}>
-              {meta.languages.map((l) => <option key={l}>{l}</option>)}
-            </select>
-          </Field>
+        <h2>Clinical picture</h2>
+        <div style={{ height: 12 }} />
+        <div className="grid3">
           <Field label="Sessions so far"><input type="number" min={0} value={d.needs.sessions ?? ''} onChange={(ev) => set((x) => void (x.needs.sessions = numOrNull(ev.target.value)))} /></Field>
           <Field label="PHQ-9 (0 to 27)" hint={<small className="muted">{phqBand(d.needs.phq)}</small>}>
             <input type="number" min={0} max={27} value={d.needs.phq ?? ''} onChange={(ev) => set((x) => void (x.needs.phq = numOrNull(ev.target.value)))} />
@@ -237,7 +292,7 @@ export function NeedsStep({ d, set, meta }: StepProps) {
 
       <div className="card">
         <h2>Therapist details</h2>
-        <p className="muted small" style={{ margin: '0 0 16px' }}>Goes on the request. We verify the NPI against the national NPPES registry.</p>
+        <p className="muted small" style={{ margin: '0 0 16px' }}>Verified against the national NPI registry.</p>
         <div className="grid2">
           <Field label="Therapist name"><input type="text" value={d.therapist.name} placeholder="Full name" onChange={(ev) => set((x) => void (x.therapist.name = ev.target.value))} /></Field>
           <Field label="NPI" hint={d.therapist.npi ? <small className={npiOk ? 'ok' : 'err'}>{npiOk ? '✓ Valid NPI format (check digit verified)' : 'Check digit doesn’t match'}</small> : undefined}>
@@ -290,7 +345,7 @@ export function NetworkStep({ d, set }: StepProps) {
       const hidden = scan.entries.map((x) => (x.match ? { ...x, outcome: null, appt: '', at: null } : x));
       set((x) => { x.directory = hidden; x.snapshotAt = scan.snapshotAt; x.routeKey = null; });
       for (const row of scan.entries.filter((x) => x.match)) {
-        await new Promise((res) => setTimeout(res, 140));
+        await new Promise((res) => setTimeout(res, 180));
         if (cancelled.current) return;
         set((x) => void (x.directory = x.directory!.map((r) => (r.id === row.id ? row : r))));
       }
@@ -301,24 +356,14 @@ export function NetworkStep({ d, set }: StepProps) {
     }
   };
 
-  const edit = (id: string, patch: { outcome?: Outcome; appt?: string }) =>
-    set((x) => {
-      x.routeKey = null;
-      x.directory = x.directory!.map((row) => {
-        if (row.id !== id) return row;
-        const next = { ...row, ...patch, manual: true, seal: undefined };
-        if (patch.outcome) {
-          const dated = patch.outcome === 'offered' || patch.outcome === 'teleonly';
-          next.appt = dated ? row.appt || toIso(addBusinessDays(Date.now(), 20)) : '';
-        }
-        return next;
-      });
-    });
-
+  const lang = d.needs.language && d.needs.language !== 'English' ? d.needs.language : null;
+  const miles = d.needs.format === 'inperson' && d.needs.maxMiles ? d.needs.maxMiles : null;
   const funnel: [string, number, string][] = a
     ? [
         [`Listed near ${d.patient.zip}`, a.listed, ''],
-        ['Lists the needed treatment', a.match, ''],
+        ['Lists the needed treatment', a.treat, ''],
+        ...(lang ? [[`Also speaks ${lang}`, a.lang, ''] as [string, number, string]] : []),
+        ...(miles ? [[`Within ${miles} miles`, a.near, ''] as [string, number, string]] : []),
         ['Reachable', a.reach, ''],
         ['Confirms in network', a.inn, ''],
         ['Taking patients for this need', a.acc, ''],
@@ -329,31 +374,39 @@ export function NetworkStep({ d, set }: StepProps) {
 
   return (
     <div className="stack">
-      <div className="card">
-        <div className="row between">
-          <div>
-            <h2>Does {d.patient.payer}&rsquo;s network actually work for {first}?</h2>
-            <p className="muted small" style={{ margin: 0 }}>We pull every in-network listing near {d.patient.zip}, keep the ones that fit, and contact each one.</p>
-          </div>
-          <button className="btn" disabled={running} onClick={run}>{running ? <><Spinner /> Contacting</> : ran ? 'Run again' : 'Run network check'}</button>
+      <div className="xhead">
+        <div className="ring" style={{ ['--p' as string]: a && a.match ? a.contacted / a.match : 0 }} aria-hidden="true">
+          <span>{a && ran ? a.match : '–'}</span>
         </div>
-        {a && ran && (
-          <>
-            <div className="funnel" style={{ marginTop: 20 }}>
-              {funnel.map(([l, v, k]) => (
-                <div className="fr" key={l}>
-                  <span>{l}</span>
-                  <div className="bar"><b className={k} style={{ width: `${a.listed ? Math.max(v ? 3 : 0, (v / a.listed) * 100) : 0}%` }} /></div>
-                  <b className="num" style={{ textAlign: 'right' }}>{v}</b>
-                </div>
-              ))}
+        <div style={{ flex: 1 }}>
+          <h2 style={{ margin: 0 }}>{a && ran ? `${a.match} in-network therapists fit ${first}’s requirements` : `Check ${d.patient.payer}’s network near ${d.patient.zip || 'the patient'}`}</h2>
+          {a && ran ? (
+            <div className="row" style={{ gap: 6, marginTop: 6 }}>
+              <span className="pill">{a.contacted} of {a.match} contacted</span>
+              {a.complete && <span className="pill blue">{a.fmtOk} can see {first} {d.needs.format === 'inperson' ? 'in person' : ''}</span>}
+              {a.complete && <span className={`pill ${a.within ? 'green' : 'orange'}`}>{a.within} within {a.std.n} {a.std.unit} days</span>}
             </div>
-            <p className="tiny" style={{ margin: '12px 0 0' }}>
-              Directory snapshot saved {d.snapshotAt ? fmtStamp(d.snapshotAt) : ''}. {note || 'Sandbox directory with fictional providers. Outreach is simulated in this demo.'}
-            </p>
-          </>
-        )}
+          ) : (
+            <p className="muted small" style={{ margin: '4px 0 0' }}>We pull every in-network listing, keep the ones that meet {first}&rsquo;s requirements, and contact each one.</p>
+          )}
+        </div>
+        <button className={ran && !running ? 'btn ghost' : 'btn'} disabled={running} onClick={run}>{running ? <><Spinner /> Contacting</> : ran ? <><RefreshCw size={15} /> Run again</> : <><Radar size={16} /> Run network check</>}</button>
       </div>
+
+      {ran && (
+        <div className="reqbar">
+          <div className="chips">
+            {d.needs.specs.map((s) => <span key={s} className="rchip">{s}<small>Treatment plan</small></span>)}
+            {d.needs.format === 'inperson' && <span className="rchip">In person<small className={d.needs.reason ? 'ok' : ''}>{d.needs.reason ? 'Backed by therapist’s note' : 'Needs a clinical reason'}</small></span>}
+            {miles && <span className="rchip">Within {miles} mi<small>Travel limit</small></span>}
+            {lang && <span className="rchip">{lang}<small>Language of care</small></span>}
+            {d.needs.prefs?.gender && d.needs.prefs.gender !== 'Any' && <span className="rchip pref">{d.needs.prefs.gender}<small>Preference</small></span>}
+            {d.needs.prefs?.times.map((t) => <span key={t} className="rchip pref">{t}<small>Preference</small></span>)}
+          </div>
+        </div>
+      )}
+
+      {a && ran && <NetworkMap d={d} running={running} std={a.std} />}
 
       {a?.complete && !running && (
         <div className={`verdict ${a.inadequate ? 'bad' : 'ok'} fade`}>
@@ -367,38 +420,34 @@ export function NetworkStep({ d, set }: StepProps) {
       )}
 
       {a && ran && (
-        <div className="card">
-          <div className="row between">
-            <h2>Contact log</h2>
-            <span className="tiny">Results are editable to test scenarios; edits are marked as entered by hand</span>
+        <details className="card disclosure" open style={{ paddingBlock: 4 }}>
+          <summary>See how the requirements narrowed the search<span className="meta">{a.listed} listed → {a.within} in time</span><ChevronDown size={16} className="chev" /></summary>
+          <div className="body">
+            <div className="funnel">
+              {funnel.map(([l, v, k]) => (
+                <div className="fr" key={l}>
+                  <span>{l}</span>
+                  <div className="bar"><b className={k} style={{ width: `${a.listed ? Math.max(v ? 3 : 0, (v / a.listed) * 100) : 0}%` }} /></div>
+                  <b className="num" style={{ textAlign: 'right' }}>{v}</b>
+                </div>
+              ))}
+            </div>
+            <p className="tiny" style={{ margin: '12px 0 0' }}>
+              Directory snapshot saved {d.snapshotAt ? fmtStamp(d.snapshotAt) : ''}. {note || 'Sandbox directory with fictional providers. Outreach is simulated in this demo.'}
+            </p>
           </div>
-          <div className="scroll">
-            <table className="mt">
-              <thead><tr><th>Therapist</th><th>Listed for</th><th>Format</th><th>Result</th><th>Appointment</th></tr></thead>
-              <tbody>
-                {d.directory!.filter((x) => x.match).map((x) => (
-                  <tr key={x.id}>
-                    <td><b>{x.name}</b>{x.cred && `, ${x.cred}`}<div className="tiny">{x.dist ? `${x.dist} mi · ` : ''}{x.at ? fmtStamp(x.at) : 'queued'}{x.manual ? ' · entered by hand' : ''}</div></td>
-                    <td className="small">{x.specs.filter((s) => d.needs.specs.includes(s)).join(', ')}</td>
-                    <td className="small">{x.format}</td>
-                    <td>
-                      {x.outcome ? (
-                        <select aria-label={`Result for ${x.name}`} value={x.outcome} onChange={(ev) => edit(x.id, { outcome: ev.target.value as Outcome })}>
-                          {Object.entries(OUTCOME_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                        </select>
-                      ) : <Spinner />}
-                    </td>
-                    <td>
-                      {x.outcome === 'offered' || x.outcome === 'teleonly'
-                        ? <input type="date" aria-label={`Appointment for ${x.name}`} value={x.appt} onChange={(ev) => edit(x.id, { appt: ev.target.value })} />
-                        : <span className="tiny">&ndash;</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        </details>
+      )}
+
+      {a?.complete && !running && (
+        <button className="ledger-card" onClick={() => navigate({ name: 'evidence' })}>
+          <span className="tile"><ScrollText size={18} /></span>
+          <span>
+            <strong>Contact record</strong>
+            <small>{a.contacted} providers · {d.directory!.reduce((n, x) => n + (x.match ? (x.attempts?.length ?? (x.at ? 1 : 0)) : 0), 0)} timestamped attempts</small>
+          </span>
+          <span className="btn ghost sm">View <ArrowRight size={14} /></span>
+        </button>
       )}
     </div>
   );
@@ -412,42 +461,48 @@ const PLAN_LABEL: Record<PlanType, string> = { fully: 'fully insured', indiv: 'i
 export function RouteStep({ d, set }: StepProps) {
   const routes = buildRoutes(d);
   const best = bestRoute(d);
+  const main = routes.filter((r) => r.key === best || r.key === d.routeKey);
+  const rest = routes.filter((r) => !main.includes(r));
+  const card = (r: (typeof routes)[number]) => {
+    const selectable = !r.disabled && !r.infoOnly;
+    const on = d.routeKey === r.key;
+    return (
+      <div
+        key={r.key}
+        className={`route ${on ? 'on' : ''} ${r.disabled ? 'off' : ''}`}
+        role={selectable ? 'radio' : undefined}
+        aria-checked={selectable ? on : undefined}
+        tabIndex={selectable ? 0 : undefined}
+        onClick={() => selectable && set((x) => void (x.routeKey = r.key))}
+        onKeyDown={(ev) => selectable && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), set((x) => void (x.routeKey = r.key)))}
+      >
+        <div>{selectable && <div className="radio" />}</div>
+        <div>
+          <div className="row between">
+            <h3>{r.title} {r.key === best && <Pill tone="blue">Recommended</Pill>}</h3>
+            <Pill tone={STRENGTH_TONE[r.strength]}>{r.strength}</Pill>
+          </div>
+          <p className="small" style={{ margin: '6px 0 0' }}>{r.why}</p>
+          {r.cite && (
+            <p className="tiny" style={{ margin: '6px 0 0' }}>
+              {r.url ? <a href={r.url} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>{r.cite}</a> : r.cite}
+              {r.clock ? ` · ${r.clock.label}` : ''}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  };
   return (
     <div className="stack">
-      <div>
-        <h2>The strongest way to ask</h2>
-        <p className="muted small" style={{ margin: '0 0 6px' }}>Based on {ruleFor(d.patient.state).name} rules, a {PLAN_LABEL[d.patient.plan]} plan, and your evidence.</p>
-      </div>
-      {routes.map((r) => {
-        const selectable = !r.disabled && !r.infoOnly;
-        const on = d.routeKey === r.key;
-        return (
-          <div
-            key={r.key}
-            className={`route ${on ? 'on' : ''} ${r.disabled ? 'off' : ''}`}
-            role={selectable ? 'radio' : undefined}
-            aria-checked={selectable ? on : undefined}
-            tabIndex={selectable ? 0 : undefined}
-            onClick={() => selectable && set((x) => void (x.routeKey = r.key))}
-            onKeyDown={(ev) => selectable && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), set((x) => void (x.routeKey = r.key)))}
-          >
-            <div>{selectable && <div className="radio" />}</div>
-            <div>
-              <div className="row between">
-                <h3>{r.title} {r.key === best && <Pill tone="blue">Recommended</Pill>}</h3>
-                <Pill tone={STRENGTH_TONE[r.strength]}>{r.strength}</Pill>
-              </div>
-              <p className="small" style={{ margin: '6px 0 0' }}>{r.why}</p>
-              {r.cite && (
-                <p className="tiny" style={{ margin: '6px 0 0' }}>
-                  {r.url ? <a href={r.url} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>{r.cite}</a> : r.cite}
-                  {r.clock ? ` · ${r.clock.label}` : ''}
-                </p>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      <p className="muted small" style={{ margin: 0 }}>{ruleFor(d.patient.state).name} rules · {PLAN_LABEL[d.patient.plan]} plan · your network evidence</p>
+      {main.map(card)}
+      {rest.length > 0 && (
+        <details className="disclosure">
+          <summary>Other routes<span className="meta">{rest.length}</span><ChevronDown size={16} className="chev" /></summary>
+          <div className="body stack">{rest.map(card)}</div>
+        </details>
+      )}
     </div>
   );
 }
@@ -457,13 +512,6 @@ export function RouteStep({ d, set }: StepProps) {
 export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFile: () => void; filing: boolean }) {
   const [drafting, setDrafting] = useState(false);
   const toast = useToast();
-  const rate = d.request.rate ?? askRate(d);
-  const mc = medicareRate(d);
-  const pr = payerRate(d);
-  const fee = d.therapist.fee;
-  const hi = Math.max(fee, rate) * 1.08;
-  const lo = Math.min(mc, pr ?? mc) * 0.85;
-  const pos = (v: number) => `${Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100)).toFixed(1)}%`;
 
   useEffect(() => {
     if (d.request.rate == null) set((x) => void (x.request.rate = askRate(x)));
@@ -502,27 +550,6 @@ export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFi
       </div>
       <div className="stack sticky">
         <div className="card">
-          <h3>Rate to propose</h3>
-          <p className="tiny" style={{ margin: '0 0 6px' }}>The insurer pays this per session under the agreement.</p>
-          <div className="anch" aria-hidden="true">
-            <div className="t" />
-            <div className="m" style={{ left: pos(mc) }} /><div className="lb" style={{ left: pos(mc) }}>Medicare</div>
-            {pr && (<><div className="m" style={{ left: pos(pr) }} /><div className="lb" style={{ left: pos(pr), top: Math.abs(pr - mc) < (hi - lo) * 0.12 ? -2 : 40 }}>{d.patient.payer.split(' ')[0]} avg</div></>)}
-            <div className="m" style={{ left: pos(fee) }} /><div className="lb" style={{ left: pos(fee) }}>Fee</div>
-            <div className="m ask" style={{ left: pos(rate) }} /><div className="lt" style={{ left: pos(rate), color: 'var(--blue)' }}>{money(rate)}</div>
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <Field label="Proposed rate ($)"><input type="number" value={d.request.rate ?? ''} onChange={(ev) => set((x) => void (x.request.rate = numOrNull(ev.target.value)))} /></Field>
-          </div>
-          <dl className="kv" style={{ marginTop: 12 }}>
-            <dt>Medicare 2026 ({isDoctoral(d.therapist.cred) ? 'psychologist' : 'therapist'})</dt><dd className="num">{money2(mc)}</dd>
-            <dt>{d.patient.payer} national avg</dt><dd className="num">{pr ? money2(pr) : 'Not published'}</dd>
-            <dt>Walk-away floor</dt><dd className="num">{money2(floorRate(d))}</dd>
-          </dl>
-          <p className="tiny" style={{ margin: '8px 0 0' }}>Sources: <a href={MEDICARE_SOURCE} target="_blank" rel="noreferrer">CMS 2026 fee schedule</a>; <a href={RATE_SOURCE} target="_blank" rel="noreferrer">PayerPrice 90837 averages, Aug 2026</a>.</p>
-        </div>
-
-        <div className="card">
           <div className="grid2">
             <Field label="Sessions"><input type="number" min={1} value={d.request.sessions || ''} onChange={(ev) => set((x) => void (x.request.sessions = Number(ev.target.value) || 0))} /></Field>
             <Field label="Months"><input type="number" min={1} value={d.request.months || ''} onChange={(ev) => set((x) => void (x.request.months = Number(ev.target.value) || 0))} /></Field>
@@ -535,7 +562,6 @@ export function RequestStep({ d, set, meta, onFile, filing }: StepProps & { onFi
           <button className="btn ghost sm" style={{ marginTop: 8 }} disabled={drafting} onClick={draft}>
             {drafting ? <><Spinner /> Drafting</> : meta.integrations.anthropic ? 'Draft with Claude' : 'Draft from case facts'}
           </button>
-          <div className="tiny" style={{ marginTop: 4 }}>Uses only the facts in this case. The therapist reviews and signs.</div>
         </div>
 
         <div className="card">

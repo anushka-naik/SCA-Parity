@@ -70,7 +70,7 @@ describe('API', () => {
     assert.equal((await post('/api/cases', draft)).status, 409);
     const denied = await post(`/api/cases/${draft.id}/actions`, { type: 'insurer_denied' });
     assert.equal(denied.body.status, 'Denied');
-    assert.equal((await post(`/api/cases/${draft.id}/actions`, { type: 'send_back' })).status, 422);
+    assert.equal((await post(`/api/cases/${draft.id}/actions`, { type: 'deadline_passed' })).status, 422);
   });
 
   it('rejects benefits that did not come from the eligibility check', async () => {
