@@ -31,12 +31,16 @@ export function filingBlocker(c: Case, step: number): string {
   if (step >= 2) {
     if (!c.needs.specs.length) return 'Pick at least one clinical need';
     if (c.needs.format === 'inperson' && !c.needs.reason.trim()) return 'Say why in-person care is needed';
-    if (!c.therapist.name.trim()) return 'Add the therapist’s name';
-    if (!isValidNpi(c.therapist.npi)) return 'Enter a valid 10-digit NPI';
   }
   if (step >= 3 && !analyzeNetwork(c).complete) return 'Run the network check to continue';
   if (step >= 4 && !c.routeKey) return 'Choose a route';
-  if (step >= 5 && !(c.signatures.therapist && c.signatures.patient)) return 'Both signatures are needed';
+  // The therapist is only needed to file: the request has to name who it covers.
+  // Their attestation is optional; without it the packet says the clinical facts are self-reported.
+  if (step >= 5) {
+    if (!c.therapist.name.trim()) return 'Add the therapist’s name';
+    if (!isValidNpi(c.therapist.npi)) return 'Enter the therapist’s 10-digit NPI';
+    if (!c.signatures.patient) return 'Authorize the request to file it';
+  }
   return '';
 }
 

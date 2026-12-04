@@ -1,4 +1,4 @@
-import { buildPacket, fmtLong } from '../../shared/packet.ts';
+import { buildPacket, fmtLong, therapistName } from '../../shared/packet.ts';
 import type { Case } from '../../shared/types.ts';
 
 /** The request letter as the insurer will read it. */
@@ -9,8 +9,8 @@ export function Packet({ c }: { c: Case }) {
     <div className="paper">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <b>{c.therapist.name}, {c.therapist.cred}</b>
-          <br />NPI {c.therapist.npi}
+          <b>{therapistName(c)}, {c.therapist.cred}</b>
+          <br />NPI {c.therapist.npi || 'not yet entered'}
         </div>
         <div style={{ textAlign: 'right' }}>{fmtLong(c.filedAt ?? Date.now())}</div>
       </div>
@@ -32,6 +32,7 @@ export function Packet({ c }: { c: Case }) {
 
       <h4>Clinical need</h4>
       <p style={{ margin: 0 }}>{p.summary}</p>
+      {p.selfReported && <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#6e6e73' }}>{p.selfReported}</p>}
 
       <h4>Network evidence</h4>
       <p style={{ margin: '0 0 8px' }}>{p.evidenceLine}</p>
@@ -53,7 +54,7 @@ export function Packet({ c }: { c: Case }) {
       <p style={{ margin: 0 }}>{p.attachments.join(' · ')}</p>
 
       <div className="sig">
-        <div>{c.signatures.therapist && '✓ Signed electronically, '}{c.therapist.name}, treating clinician</div>
+        <div>{c.signatures.therapist ? `✓ Signed electronically, ${therapistName(c)}, treating clinician` : `${therapistName(c)}, treating clinician (not attested)`}</div>
         <div>{c.signatures.patient && '✓ Authorized electronically, '}{c.patient.name}, member</div>
       </div>
     </div>

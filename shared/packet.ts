@@ -11,6 +11,12 @@ export const fmtLong = (d: Date | number) =>
 export const fmtStamp = (d: Date | number) =>
   new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+/** The therapist's name, or a placeholder while the patient hasn't named one. */
+export const therapistName = (c: Pick<Case, 'therapist'>) => c.therapist.name.trim() || 'the treating therapist';
+
+/** Shown when the clinician hasn't attested: the clinical facts come from the member. */
+export const SELF_REPORTED = 'Clinical information was provided by the member from their own health records and has not been attested by the treating clinician.';
+
 /** Clinical summary built only from case facts (used when none is written). */
 const needsLanguage = (c: Case) => !!c.needs.language && c.needs.language !== 'English';
 const needsDistance = (c: Case) => c.needs.format === 'inperson' && !!c.needs.maxMiles;
@@ -22,7 +28,7 @@ export function defaultSummary(c: Case): string {
   if (n.gad != null) bits.push(`GAD-7 of ${n.gad} (${gadBand(n.gad).toLowerCase()})`);
   const parts = [
     `${c.patient.name} needs ${n.specs.join(' and ')} treatment${bits.length ? ', with a ' + bits.join(' and a ') : ''}.`,
-    n.sessions ? `${c.therapist.name} has completed ${n.sessions} sessions with them, and interrupting care would set back progress.` : '',
+    n.sessions ? `${c.therapist.name.trim() || 'Their therapist'} has completed ${n.sessions} sessions with them, and interrupting care would set back progress.` : '',
     n.format === 'inperson' && n.reason ? n.reason : '',
     needsLanguage(c) ? `Treatment needs to be delivered in ${n.language}.` : '',
   ];
@@ -35,6 +41,8 @@ export interface Packet {
   inadequacyLine: string;
   request: [string, string][];
   summary: string;
+  /** Set when the clinician hasn't attested the clinical facts. */
+  selfReported: string;
   evidenceLine: string;
   evidence: { name: string; result: string; at: string }[];
   basis: string;
@@ -54,10 +62,10 @@ export function buildPacket(c: Case): Packet {
   const first = c.patient.name.split(' ')[0];
   const ask =
     rt.key === 'state'
-      ? `approve a referral to ${c.therapist.name} at in-network cost sharing under ${rule.cite}${rule.clock ? `, and respond within ${rule.clock.n} business days` : ''}`
+      ? `approve a referral to ${therapistName(c)} at in-network cost sharing under ${rule.cite}${rule.clock ? `, and respond within ${rule.clock.n} business days` : ''}`
       : rt.key === 'gap'
-        ? `grant a network gap exception so ${c.therapist.name}’s services are covered at in-network cost sharing`
-        : `enter a Single Case Agreement with ${c.therapist.name} so ${first} can continue care at in-network cost sharing`;
+        ? `grant a network gap exception so ${therapistName(c)}’s services are covered at in-network cost sharing`
+        : `enter a Single Case Agreement with ${therapistName(c)} so ${first} can continue care at in-network cost sharing`;
   const ev = (c.directory ?? []).filter((x) => x.match && x.outcome);
   return {
     title: `${rt.title} for ${c.patient.name}`,
@@ -70,6 +78,7 @@ export function buildPacket(c: Case): Packet {
       ['Member cost', 'In-network cost sharing'],
     ],
     summary: c.summary.trim() || defaultSummary(c),
+    selfReported: c.signatures.therapist ? '' : SELF_REPORTED,
     evidenceLine: `${a.listed} listings near ${c.patient.zip}; ${a.treat} list ${c.needs.specs.join(' or ')}${needsLanguage(c) ? `; ${a.lang} also speak ${c.needs.language}` : ''}${needsDistance(c) ? `; ${a.near} within ${c.needs.maxMiles} miles` : ''}; ${a.contacted} contacted; ${a.reach} reachable; ${a.acc} taking patients for this need; ${a.within} within the standard.${c.snapshotAt ? ` Directory snapshot ${fmtStamp(c.snapshotAt)}.` : ''}`,
     evidence: ev.map((x) => ({
       name: `${x.name}, ${x.cred}`,
@@ -87,7 +96,7 @@ export function buildPacket(c: Case): Packet {
 export function packetText(c: Case): string {
   const p = buildPacket(c);
   return [
-    `${c.therapist.name}, ${c.therapist.cred}  |  NPI ${c.therapist.npi}  |  ${fmtLong(c.filedAt ?? Date.now())}`,
+    `${therapistName(c)}, ${c.therapist.cred}  |  NPI ${c.therapist.npi || 'not yet entered'}  |  ${fmtLong(c.filedAt ?? Date.now())}`,
     `${c.patient.payer} Behavioral Health, Utilization Management`,
     `Re: ${p.title}`,
     '',
@@ -98,6 +107,7 @@ export function packetText(c: Case): string {
     '',
     'CLINICAL NEED',
     p.summary,
+    ...(p.selfReported ? [p.selfReported] : []),
     '',
     'NETWORK EVIDENCE',
     p.evidenceLine,
@@ -109,7 +119,7 @@ export function packetText(c: Case): string {
     'ATTACHMENTS',
     p.attachments.join('; '),
     '',
-    `Signed: ${c.therapist.name}, treating clinician${c.signatures.therapist ? ' (e-signed)' : ''}`,
+    c.signatures.therapist ? `Signed: ${therapistName(c)}, treating clinician (e-signed)` : `Treating clinician: ${therapistName(c)} (not attested)`,
     `Authorized: ${c.patient.name}, member${c.signatures.patient ? ' (e-signed)' : ''}`,
   ].join('\n');
 }
